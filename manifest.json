@@ -1,0 +1,62 @@
+{
+  "manifest_version": 3,
+  "name": "DeepRead 伴读侧边栏 — AI Page Translator for Kindle",
+  "short_name": "DeepRead",
+  "version": "1.1.0",
+  "description": "专为 Kindle Cloud Reader 与网页电子书打造的 DeepSeek 自动跟页整页精译侧边栏（支持画布识别、流式双语对照与翻页秒切缓存）。",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "activeTab",
+    "tabs",
+    "scripting",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "打开 Kindle DeepSeek 自动整页翻译侧边栏",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "translate-current-page": {
+      "suggested_key": {
+        "default": "Alt+Shift+T",
+        "mac": "Alt+Shift+T"
+      },
+      "description": "立即翻译当前整页"
+    },
+    "toggle-auto-follow": {
+      "suggested_key": {
+        "default": "Alt+Shift+A",
+        "mac": "Alt+Shift+A"
+      },
+      "description": "开启/暂停自动翻页跟译"
+    }
+  }
+}

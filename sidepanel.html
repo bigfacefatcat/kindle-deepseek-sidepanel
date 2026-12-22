@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="sepia">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kindle DeepSeek 伴读侧边栏</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header & Auto-Follow Control Bar -->
+    <header class="topbar">
+      <div class="brand-row">
+        <div class="brand-title">
+          <span class="brand-dot" id="statusDot" title="就绪"></span>
+          <span class="brand-name">Kindle · DeepSeek</span>
+          <span class="status-badge" id="statusBadge">待命</span>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn" id="themeBtn" title="切换阅读纸张主题（羊皮纸 / 墨水白 / 夜读黑）">纸张</button>
+          <button class="icon-btn" id="fontDownBtn" title="缩小字号">A-</button>
+          <button class="icon-btn" id="fontUpBtn" title="放大字号">A+</button>
+          <button class="icon-btn" id="settingsToggleBtn" title="API 与识别设置">设置</button>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <label class="auto-toggle" title="开启后，在 Kindle 翻页或电子书滚动时自动提取并整页翻译（快捷键 Alt+Shift+A）">
+          <input type="checkbox" id="autoFollowToggle" checked />
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-label">自动跟页</span>
+        </label>
+
+        <select id="layoutModeSelect" class="compact-select" title="译文排版模式">
+          <option value="immersive">沉浸纯译文</option>
+          <option value="bilingual">双语段落对照</option>
+          <option value="guided">译文 + 本页导读</option>
+        </select>
+
+        <button class="primary-btn" id="translateNowBtn" title="立即翻译当前可见整页（快捷键 Alt+Shift+T）">
+          译本页
+        </button>
+      </div>
+    </header>
+
+    <!-- Collapsible Settings Panel -->
+    <section class="settings-drawer hidden" id="settingsDrawer">
+      <div class="settings-header">
+        <span>DeepSeek 接口与识别引擎</span>
+        <button class="text-btn" id="closeSettingsBtn">收起</button>
+      </div>
+
+      <div class="field-group">
+        <label for="apiKeyInput">DeepSeek API Key <span class="hint">（仅存于本地浏览器，绝不外传）</span></label>
+        <div class="input-row">
+          <input type="password" id="apiKeyInput" placeholder="sk-..." autocomplete="off" spellcheck="false" />
+          <button class="ghost-btn" id="toggleKeyVisBtn" type="button">显隐</button>
+        </div>
+      </div>
+
+      <div class="field-grid">
+        <div class="field-group">
+          <label for="modelSelect">翻译模型</label>
+          <select id="modelSelect">
+            <option value="deepseek-chat">deepseek-chat（极速书籍精译）</option>
+            <option value="deepseek-reasoner">deepseek-reasoner（深度长难句推演）</option>
+            <option value="deepseek-flash">deepseek-flash（原生多模态视觉）</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="targetLangSelect">目标语言</label>
+          <select id="targetLangSelect">
+            <option value="简体中文">简体中文</option>
+            <option value="繁體中文">繁體中文</option>
+            <option value="English">English</option>
+            <option value="日本語">日本語</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-grid">
+        <div class="field-group">
+          <label for="styleSelect">译文文风</label>
+          <select id="styleSelect">
+            <option value="literary">信达雅 · 出版级书籍精译</option>
+            <option value="academic">严谨精准 · 学术与非虚构</option>
+            <option value="plain">流畅通俗 · 轻松白话伴读</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="ocrStrategySelect">Kindle 画布页识别</label>
+          <select id="ocrStrategySelect">
+            <option value="auto">自动优选（本地 OCR → 视觉直译）</option>
+            <option value="local_first">仅本地 OCR + 文本模型</option>
+            <option value="vision_direct">仅多模态视觉直译 (image_url)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label for="baseUrlInput">API Base URL</label>
+        <input type="text" id="baseUrlInput" value="https://api.deepseek.com" spellcheck="false" />
+      </div>
+
+      <div class="field-group">
+        <label for="glossaryInput">专有名词 / 额外译注要求（可选）</label>
+        <input type="text" id="glossaryInput" placeholder="例如：保留人名不译；Heisenberg 译为海森堡" />
+      </div>
+
+      <div class="ocr-health-box" id="ocrHealthBox">
+        <div class="ocr-health-row">
+          <span>本地 OCR 状态：</span>
+          <span id="ocrHealthText">检测中...</span>
+          <button class="text-btn" id="recheckOcrBtn" type="button">刷新检测</button>
+        </div>
+        <p class="ocr-tip">
+          提示：Kindle 网页版（<code>read.amazon.*</code>）采用 DRM 图片画布渲染。启动附带的
+          <code>python3 tools/macos_ocr_bridge.py</code> 或开启 Chrome
+          <code>TextDetector</code> 后，可用 Apple 原生视觉零成本毫秒级识字并交由
+          <code>deepseek-chat</code> 精译。
+        </p>
+      </div>
+
+      <div class="settings-footer">
+        <button class="primary-btn full-width" id="saveSettingsBtn" type="button">保存设置</button>
+      </div>
+    </section>
+
+    <!-- Book Metadata & Captured Page Strip -->
+    <section class="page-meta-bar" id="pageMetaBar">
+      <div class="meta-left">
+        <span class="engine-pill" id="enginePill">等待书页</span>
+        <span class="book-progress" id="bookProgressText">打开 Kindle 或网页电子书即可自动伴读</span>
+      </div>
+      <div class="meta-right">
+        <button class="text-btn hidden" id="previewToggleBtn" title="查看当前截取的 Kindle 书页缩略图">书页预览</button>
+        <button class="text-btn" id="forceRetranslateBtn" title="忽略缓存重新翻译当前页">重译</button>
+      </div>
+    </section>
+
+    <!-- Optional Cropped Kindle Canvas Thumbnail + OCR Raw Text Preview -->
+    <section class="capture-preview hidden" id="capturePreviewSection">
+      <div class="preview-inner">
+        <img id="capturedPageImg" alt="当前截取书页" />
+        <details class="ocr-raw-details" id="ocrRawDetails">
+          <summary>查看提取原文</summary>
+          <pre id="extractedSourcePre"></pre>
+        </details>
+      </div>
+    </section>
+
+    <!-- Selection Quick-Translate Floating Banner (when user highlights a sentence) -->
+    <section class="selection-card hidden" id="selectionCard">
+      <div class="selection-header">
+        <span class="selection-tag">划词速译</span>
+        <div class="selection-actions">
+          <button class="text-btn" id="translateSelectionBtn">精译选中句</button>
+          <button class="text-btn" id="closeSelectionBtn">关闭</button>
+        </div>
+      </div>
+      <div class="selection-source" id="selectionSourceText"></div>
+      <div class="selection-result hidden" id="selectionResultText"></div>
+    </section>
+
+    <!-- Main Full-Page Translation Reading Area -->
+    <main class="reading-pane" id="readingPane">
+      <!-- Missing API Key Onboarding -->
+      <div class="empty-state" id="onboardingState">
+        <div class="empty-icon">📖</div>
+        <h2>Kindle 整页自动伴读已就绪</h2>
+        <p>在右侧常驻伴读：每当您在 <strong>Kindle Cloud Reader</strong> 或任意网页电子书中翻页，侧边栏将自动提取整页内容并流式精译。</p>
+        <ol class="setup-steps">
+          <li>点击右上角 <strong>设置</strong> 填入您的 DeepSeek API Key</li>
+          <li>打开 <code>read.amazon.com</code> 或任意外文书籍网页</li>
+          <li>保持 <strong>自动跟页</strong> 开启，按左右方向键翻页即可无缝伴读</li>
+        </ol>
+        <button class="primary-btn" id="openSettingsFromEmptyBtn">立即配置 API Key</button>
+      </div>
+
+      <!-- Collapsible DeepSeek Reasoner Thinking Trace -->
+      <details class="reasoning-box hidden" id="reasoningBox">
+        <summary id="reasoningSummary">深度思考过程</summary>
+        <div class="reasoning-content" id="reasoningContent"></div>
+      </details>
+
+      <!-- Error / Diagnostic Alert -->
+      <div class="error-banner hidden" id="errorBanner"></div>
+
+      <!-- Streamed Book Page Translation -->
+      <article class="translation-article hidden" id="translationArticle"></article>
+    </main>
+
+    <!-- Bottom Utility Footer -->
+    <footer class="bottombar">
+      <div class="bottom-stats" id="bottomStats">已缓存 0 页</div>
+      <div class="bottom-actions">
+        <button class="ghost-btn" id="stopStreamBtn" disabled>停止</button>
+        <button class="ghost-btn" id="copyPageBtn" title="复制当前页译文">复制本页</button>
+        <button class="ghost-btn" id="exportMdBtn" title="将本次阅读已译书页导出为 Markdown 笔记">导出译稿</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# macOS & Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Local compiled Swift helper binary & Python cache (never commit binaries to repo or store zip)
+tools/.vision_ocr_bin
+tools/__pycache__/
+**/__pycache__/
+*.pyc
+
+# Built release packages
+dist/
