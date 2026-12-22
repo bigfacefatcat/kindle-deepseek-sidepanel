@@ -98,7 +98,7 @@ chrome.commands.onCommand.addListener((command) => {
 async function ensureContentScript(tabId) {
   try {
     const ping = await chrome.tabs.sendMessage(tabId, { type: "KDS_PING" });
-    if (ping && ping.ok && ping.version === "1.1.7") return true;
+    if (ping && ping.ok && ping.version === "1.1.6") return true;
   } catch (_) {
     // Not injected or outdated isolated context
   }
@@ -122,7 +122,7 @@ async function extractKindleBitmapInMainWorld() {
     const vh = window.innerHeight;
     const viewportArea = Math.max(1, vw * vh);
 
-    const isVisible = (el, minW = 140, minH = 160) => {
+    const isVisible = (el) => {
       if (!el) return false;
       const st = window.getComputedStyle(el);
       if (
@@ -133,13 +133,13 @@ async function extractKindleBitmapInMainWorld() {
         return false;
       }
       const r = el.getBoundingClientRect();
-      return r.width >= minW && r.height >= minH;
+      return r.width >= 140 && r.height >= 160;
     };
 
-    const dedicatedSelector =
-      ".kg-full-page-img img, #kr-renderer img, #kr-renderer canvas, .kg-full-page-img canvas, #kindleReader_page img, #kindleReader_page canvas";
     const candidates = Array.from(
-      document.querySelectorAll(`${dedicatedSelector}, img[src^='blob:'], canvas`)
+      document.querySelectorAll(
+        ".kg-full-page-img img, #kr-renderer img, #kr-renderer canvas, .kg-full-page-img canvas, #kindleReader_page img, #kindleReader_page canvas, img[src^='blob:'], canvas"
+      )
     );
 
     const pages = [];
@@ -147,8 +147,7 @@ async function extractKindleBitmapInMainWorld() {
     for (const node of candidates) {
       if (seen.has(node)) continue;
       seen.add(node);
-      const isDedicated = node.matches ? node.matches(dedicatedSelector) : false;
-      if (!isVisible(node, isDedicated ? 80 : 140, isDedicated ? 60 : 160)) continue;
+      if (!isVisible(node)) continue;
       if (
         node.closest(
           "header, nav, footer, button, [role='button'], [role='toolbar'], [role='dialog'], #kr-top-chrome, #kr-bottom-chrome"
@@ -159,11 +158,7 @@ async function extractKindleBitmapInMainWorld() {
       const r = node.getBoundingClientRect();
       const visW = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0));
       const visH = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
-      const minRatio = isDedicated ? 0.02 : 0.07;
-      if (visW * visH >= viewportArea * minRatio) {
-        if (node.tagName === "IMG" && (!node.complete || node.naturalWidth === 0)) {
-          return { ok: false, reason: "IMAGE_DECODING" };
-        }
+      if (visW * visH >= viewportArea * 0.07) {
         pages.push({ node, rect: r });
       }
     }
@@ -257,40 +252,21 @@ async function extractKindleBitmapInMainWorld() {
   }
 }
 
-function waitMs(ms) {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
 async function captureKindleBookImage(tabId, windowId) {
-  // Primary path: Direct MAIN-world Kindle Blob/Canvas extraction.
-  // Automatically waits & retries up to ~4s when Kindle Web temporarily unmounts page images
-  // ( turning white while adaptively re-typesetting after opening or resizing the Sidepanel! ).
+  // Primary path: Direct MAIN-world Kindle Blob/Canvas extraction (works hands-free without <all_urls>!)
   if (tabId) {
-    const MAX_ATTEMPTS = 18;
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      try {
-        const results = await chrome.scripting.executeScript({
-          target: { tabId },
-          world: "MAIN",
-          func: extractKindleBitmapInMainWorld
-        });
-        const mainRes = results && results[0] && results[0].result;
-        if (mainRes && mainRes.ok && mainRes.dataUrl) {
-          return mainRes;
-        }
-        const transient =
-          mainRes &&
-          (mainRes.reason === "NO_KINDLE_BITMAP_NODES" || mainRes.reason === "IMAGE_DECODING");
-        if (!transient) {
-          break;
-        }
-      } catch (err) {
-        console.warn("[DeepRead] MAIN world bitmap extract error:", err);
-        break;
+    try {
+      const results = await chrome.scripting.executeScript({
+        target: { tabId },
+        world: "MAIN",
+        func: extractKindleBitmapInMainWorld
+      });
+      const mainRes = results && results[0] && results[0].result;
+      if (mainRes && mainRes.ok && mainRes.dataUrl) {
+        return mainRes;
       }
-      if (attempt < MAX_ATTEMPTS - 1) {
-        await waitMs(220);
-      }
+    } catch (err) {
+      console.warn("[DeepRead] MAIN world bitmap extract fallback:", err);
     }
   }
 

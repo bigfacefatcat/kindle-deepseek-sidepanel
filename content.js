@@ -6,7 +6,7 @@
  * - Active post-turn settlement poller: waits until new blob image(s) / location text actually finish loading & painting
  */
 (() => {
-  const CONTENT_VERSION = "1.1.7";
+  const CONTENT_VERSION = "1.1.6";
   const SUPERSEDE_EVENT = "kds:supersede-isolated-instance";
   if (window.__KDS_CONTENT_VERSION__ === CONTENT_VERSION) return;
 
@@ -55,33 +55,10 @@
   let lastEmittedSignature = "";
   let passiveMutationTimer = null;
   let settlePollerTimer = null;
-  let reflowPollerTimer = null;
-  let lastViewportResizeAt = 0;
 
   function isKindleSite() {
     return (
       KINDLE_HOST_RE.test(location.hostname) ||
-      Boolean(
-        document.querySelector(
-          "#kr-renderer, .kg-full-page-img, #KindleReaderIFrame, #kindleReader_content"
-        )
-      )
-    );
-  }
-
-  function isKindleLibraryOrNonBookPage() {
-    const path = (location.pathname || "").toLowerCase();
-    if (path.includes("/kindle-library") || path.includes("/notebook")) {
-      return !document.querySelector("#kr-renderer, .kg-full-page-img");
-    }
-    return false;
-  }
-
-  function isKindleBookReaderPage() {
-    if (!isKindleSite() || isKindleLibraryOrNonBookPage()) return false;
-    return (
-      /[?&]asin=/i.test(location.search) ||
-      /\/manga\//i.test(location.pathname) ||
       Boolean(
         document.querySelector(
           "#kr-renderer, .kg-full-page-img, #KindleReaderIFrame, #kindleReader_content"
@@ -192,19 +169,15 @@
       }
 
       const rect = node.getBoundingClientRect();
-      const isDedicatedReaderNode = node.matches(
-        ".kg-full-page-img img, #kr-renderer img, #kr-renderer canvas, .kg-full-page-img canvas, #kindleReader_page img, #kindleReader_page canvas"
-      );
-      const minW = isDedicatedReaderNode ? 80 : 140;
-      const minH = isDedicatedReaderNode ? 60 : 160;
-      if (rect.width < minW || rect.height < minH) continue;
+      // Filter out small UI icons / avatars; book columns are at least 140x160
+      if (rect.width < 140 || rect.height < 160) continue;
 
       const visibleW = Math.max(0, Math.min(rect.right, vw) - Math.max(rect.left, 0));
       const visibleH = Math.max(0, Math.min(rect.bottom, vh) - Math.max(rect.top, 0));
       const area = visibleW * visibleH;
-      const minAreaRatio = isDedicatedReaderNode ? 0.02 : 0.07;
 
-      if (area >= viewportArea * minAreaRatio) {
+      // In 2-column Kindle mode, each column may occupy ~18-35% of the viewport
+      if (area >= viewportArea * 0.07) {
         validPages.push({ node, rect });
       }
     }
@@ -236,7 +209,6 @@
       }
 
       return {
-        hasRealBitmap: true,
         pageCount: validPages.length,
         cropRect: clampRectToViewport(
           { left: minLeft, top: minTop, right: maxRight, bottom: maxBottom },
@@ -245,6 +217,33 @@
         imgSrcKey: srcList.join("||"),
         isComplete: allComplete
       };
+    }
+
+    // Fallback to Kindle reader container (trimming top/bottom toolbars & side < > chevron zones)
+    if (isKindleSite()) {
+      const container = document.querySelector(
+        "#kr-renderer, .kg-full-page-img, #kindleReader_content"
+      );
+      if (container && isElementVisible(container)) {
+        const r = container.getBoundingClientRect();
+        const sideInset = Math.min(64, Math.round(r.width * 0.055));
+        const topInset = r.top < 48 ? 52 - r.top : 4;
+        const bottomInset = r.bottom > vh - 44 ? r.bottom - (vh - 46) : 4;
+        return {
+          pageCount: 1,
+          cropRect: clampRectToViewport(
+            {
+              left: r.left + sideInset,
+              top: r.top + Math.max(0, topInset),
+              right: r.right - sideInset,
+              bottom: r.bottom - Math.max(0, bottomInset)
+            },
+            0
+          ),
+          imgSrcKey: "",
+          isComplete: true
+        };
+      }
     }
 
     return null;
@@ -347,75 +346,12 @@
     return merged.join("\n\n").trim();
   }
 
-  /**
-   * Watch Kindle responsive white-screen re-pagination (triggered when opening/resizing Sidepanel!)
-   * and emit KDS_PAGE_CHANGED the moment new book page bitmaps finish mounting & decoding.
-   */
-  function watchKindleReflowUntilReady(reason = "resize-reflow") {
-    if (reflowPollerTimer) {
-      clearTimeout(reflowPollerTimer);
-      reflowPollerTimer = null;
-    }
-    const startAt = Date.now();
-    const poll = () => {
-      if (!isExtensionContextAlive()) {
-        cleanupOrphanedListeners();
-        return;
-      }
-      const sinceResize = Date.now() - lastViewportResizeAt;
-      const target = findKindleCanvasOrImagePage();
-      if (sinceResize >= 320 && target && target.hasRealBitmap && target.isComplete) {
-        requestAnimationFrame(() => {
-          setTimeout(() => {
-            emitPageChanged(reason, computeStructuralSignature(), true);
-          }, 90);
-        });
-        return;
-      }
-      if (Date.now() - startAt < 6500) {
-        reflowPollerTimer = setTimeout(poll, 160);
-      }
-    };
-    reflowPollerTimer = setTimeout(poll, 180);
-  }
-
   function extractFullPagePayload() {
     const kindle = isKindleSite();
     const progress = extractReadingProgress();
     const title = (document.title || "").replace(/\s*[-–—]\s*Kindle.*$/i, "").trim();
-
-    if (kindle && isKindleLibraryOrNonBookPage()) {
-      return {
-        ok: true,
-        mode: "library",
-        isKindle: true,
-        title,
-        progress: "Kindle 书架",
-        url: location.href
-      };
-    }
-
     const canvasTarget = findKindleCanvasOrImagePage();
     const domText = extractVisibleDomParagraphs();
-    const isResizingNow = Date.now() - lastViewportResizeAt < 420;
-
-    // CRITICAL FIX: When opening the Sidepanel, Kindle Web resizes & turns solid white for ~0.5-2.5s
-    // while re-paginating! Detect this reflow state cleanly instead of failing with "未能定位画布"!
-    if (
-      isKindleBookReaderPage() &&
-      domText.length < 120 &&
-      (isResizingNow || !canvasTarget || !canvasTarget.isComplete)
-    ) {
-      watchKindleReflowUntilReady("reflow-wait");
-      return {
-        ok: true,
-        mode: "reflowing",
-        isKindle: true,
-        title,
-        progress,
-        url: location.href
-      };
-    }
 
     if (canvasTarget && (kindle ? domText.length < 120 : domText.length < 45)) {
       return {
@@ -442,18 +378,6 @@
         progress,
         url: location.href,
         text: domText
-      };
-    }
-
-    if (kindle) {
-      watchKindleReflowUntilReady("reflow-fallback");
-      return {
-        ok: true,
-        mode: "reflowing",
-        isKindle: true,
-        title,
-        progress,
-        url: location.href
       };
     }
 
@@ -508,17 +432,14 @@
   function cleanupOrphanedListeners() {
     if (passiveMutationTimer) clearTimeout(passiveMutationTimer);
     if (settlePollerTimer) clearTimeout(settlePollerTimer);
-    if (reflowPollerTimer) clearTimeout(reflowPollerTimer);
     passiveMutationTimer = null;
     settlePollerTimer = null;
-    reflowPollerTimer = null;
     try {
       observer.disconnect();
     } catch (_) {}
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("mouseup", onMouseUp, true);
     window.removeEventListener("scroll", onScroll, false);
-    window.removeEventListener("resize", onResize, false);
     document.removeEventListener(SUPERSEDE_EVENT, cleanupOrphanedListeners);
   }
   document.addEventListener(SUPERSEDE_EVENT, cleanupOrphanedListeners);
@@ -736,19 +657,6 @@
     }
   }
   window.addEventListener("scroll", onScroll, { passive: true });
-
-  // 4b. Viewport resize listener (fires immediately when Chrome Sidepanel opens/closes/resizes!)
-  function onResize() {
-    if (!isExtensionContextAlive()) {
-      cleanupOrphanedListeners();
-      return;
-    }
-    lastViewportResizeAt = Date.now();
-    if (isKindleBookReaderPage()) {
-      watchKindleReflowUntilReady("viewport-resize");
-    }
-  }
-  window.addEventListener("resize", onResize, { passive: true });
 
   // 5. Message handler for sidepanel.js
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

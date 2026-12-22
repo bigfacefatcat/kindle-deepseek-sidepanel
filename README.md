@@ -19,7 +19,7 @@
 ### 第 1 步：下载压缩包，双击解压到固定文件夹
 
 1. 点击打开本项目的 👉 [**Releases 最新版本下载页**](https://github.com/bigfacefatcat/kindle-deepseek-sidepanel/releases/latest)。
-2. 在页面下方的 **Assets** 栏里，点击下载带 **`-store.zip`** 后缀的文件（如 `kindle-deepseek-sidepanel-v1.1.7-store.zip`，仅 39 KB，Windows / Mac 通用）。
+2. 在页面下方的 **Assets** 栏里，点击下载带 **`-store.zip`** 后缀的文件（如 `kindle-deepseek-sidepanel-v1.1.6-store.zip`，仅 39 KB，Windows / Mac 通用）。
 3. 下载后**双击解压成一个普通文件夹**，并把这个文件夹挪到电脑的固定目录（例如 Mac 的「文稿 `Documents`」或 Windows 的 `D:\Tools\`）。
    > ⚠️ **新手必看**：安装完成后**请不要删除这个解压出来的文件夹**（很多人习惯清理「下载」目录把文件夹误删，删掉后下次开浏览器插件就会消失）。
 
