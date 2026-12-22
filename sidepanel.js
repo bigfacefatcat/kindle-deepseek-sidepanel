@@ -35,6 +35,7 @@ const state = {
   inFlightHash: "",
   isExtracting: false,
   queuedFollowOptions: null,
+  reflowRetryTimer: null,
   currentMarkdown: "",
   currentReasoning: "",
   currentBookTitle: "",
@@ -831,6 +832,46 @@ async function translateActivePage(options = {}) {
   const layoutSalt = buildLayoutSalt();
 
   try {
+    // =========================================
+    // Branch 0: Kindle Bookshelf or Adaptive Resize White-Screen Reflow!
+    // =========================================
+    if (extracted.mode === "library") {
+      dom.bookProgressText.textContent = "Kindle 书架 · 点开书籍即伴读";
+      setStatus("active", "等待打开书籍");
+      if (triggerReason === "manual") {
+        showError("当前位于 Kindle 书架列表，请先点开一本具体书籍进入阅读页。");
+      } else {
+        showError("");
+      }
+      return;
+    }
+
+    if (extracted.mode === "reflowing") {
+      // Opening or resizing Chrome Sidepanel shrinks Kindle Web's viewport, causing Kindle to show a white
+      // screen for 0.5-3s while re-paginating! Wait calmly instead of flashing a red error banner!
+      showError("");
+      dom.bookProgressText.textContent = state.currentProgress || "书页自适应排版中...";
+      setStatus("busy", "等待书页排版...");
+      if (state.reflowRetryTimer) clearTimeout(state.reflowRetryTimer);
+      if (retryAttempt < 15) {
+        state.reflowRetryTimer = setTimeout(() => {
+          state.reflowRetryTimer = null;
+          translateActivePage({
+            force,
+            triggerReason: "reflow-poll",
+            retryAttempt: retryAttempt + 1
+          });
+        }, 360);
+      }
+      return;
+    }
+
+    if (state.reflowRetryTimer) {
+      clearTimeout(state.reflowRetryTimer);
+      state.reflowRetryTimer = null;
+    }
+    showError("");
+
     // =========================================
     // Branch A: Direct DOM Text Mode
     // =========================================
