@@ -1,7 +1,7 @@
 # Chrome Web Store & Microsoft Edge Add-ons 上架提审清单
 
 > 本文件为您提供直接复制粘贴即可完成商店上架的全套文案与权限说明。  
-> **上传包路径**：请上传 `dist/kindle-deepseek-sidepanel-v1.1.7-store.zip`（Amazon Kindle Web 专属极速纯净版，极简自动隐匿 `Aa` 伴读界面 + 只读版权保护设计）。
+> **上传包路径**：请上传 `dist/kindle-deepseek-sidepanel-v1.1.8-store.zip`（Amazon Kindle Web 专属极速纯净版，支持触控板/滚轮秒级跟页 + 极简 `Aa` 界面 + 只读版权保护）。
 
 ---
 

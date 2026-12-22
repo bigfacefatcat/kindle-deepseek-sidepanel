@@ -6,7 +6,7 @@
  * - Active post-turn settlement poller: waits until new blob image(s) / location text actually finish loading & painting
  */
 (() => {
-  const CONTENT_VERSION = "1.1.7";
+  const CONTENT_VERSION = "1.1.8";
   const SUPERSEDE_EVENT = "kds:supersede-isolated-instance";
   if (window.__KDS_CONTENT_VERSION__ === CONTENT_VERSION) return;
 
@@ -166,8 +166,8 @@
       const visibleH = Math.max(0, Math.min(rect.bottom, vh) - Math.max(rect.top, 0));
       const area = visibleW * visibleH;
 
-      // In 2-column Kindle mode, each column may occupy ~18-35% of the viewport
-      if (area >= viewportArea * 0.07) {
+      // Require at least 45% of the page's own width to be inside viewport (excludes outgoing sliding slivers!)
+      if (area >= viewportArea * 0.07 && visibleW >= rect.width * 0.45) {
         validPages.push({ node, rect });
       }
     }
@@ -429,6 +429,7 @@
     } catch (_) {}
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("mouseup", onMouseUp, true);
+    window.removeEventListener("wheel", onWheel, true);
     window.removeEventListener("scroll", onScroll, false);
     document.removeEventListener(SUPERSEDE_EVENT, cleanupOrphanedListeners);
   }
@@ -568,7 +569,12 @@
       }
 
       if (m.type === "attributes") {
-        if (m.attributeName === "src" || m.attributeName === "aria-valuenow") {
+        if (
+          m.attributeName === "src" ||
+          m.attributeName === "aria-valuenow" ||
+          m.attributeName === "style" ||
+          m.attributeName === "class"
+        ) {
           relevant = true;
           break;
         }
@@ -591,7 +597,7 @@
       childList: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ["src", "aria-valuenow"]
+      attributeFilter: ["src", "aria-valuenow", "style", "class"]
     });
   }
 
@@ -637,6 +643,23 @@
     }
   }
   window.addEventListener("mouseup", onMouseUp, { passive: true, capture: true });
+
+  // 3b. Mouse wheel & Mac trackpad two-finger swipe page-turn gestures!
+  // (Kindle Web uses overflow:hidden so `window.scroll` never fires; omitting `wheel` previously forced a ~5s wait for Kindle's background preloader!)
+  let lastWheelWatchAt = 0;
+  function onWheel(e) {
+    if (!isExtensionContextAlive()) {
+      cleanupOrphanedListeners();
+      return;
+    }
+    if (!isKindleSite()) return;
+    if (Math.abs(e.deltaX) < 6 && Math.abs(e.deltaY) < 6) return;
+    const now = Date.now();
+    if (now - lastWheelWatchAt < 180) return;
+    lastWheelWatchAt = now;
+    watchUserPageTurn("kindle-wheel");
+  }
+  window.addEventListener("wheel", onWheel, { passive: true, capture: true });
 
   // 4. Scroll-based page turn for vertical web ebooks
   let lastScrollReportY = window.scrollY;

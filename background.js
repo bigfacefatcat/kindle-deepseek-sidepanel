@@ -98,7 +98,7 @@ chrome.commands.onCommand.addListener((command) => {
 async function ensureContentScript(tabId) {
   try {
     const ping = await chrome.tabs.sendMessage(tabId, { type: "KDS_PING" });
-    if (ping && ping.ok && ping.version === "1.1.7") return true;
+    if (ping && ping.ok && ping.version === "1.1.8") return true;
   } catch (_) {
     // Not injected or outdated isolated context
   }
@@ -158,7 +158,7 @@ async function extractKindleBitmapInMainWorld() {
       const r = node.getBoundingClientRect();
       const visW = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0));
       const visH = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
-      if (visW * visH >= viewportArea * 0.07) {
+      if (visW * visH >= viewportArea * 0.07 && visW >= r.width * 0.45) {
         pages.push({ node, rect: r });
       }
     }
@@ -183,9 +183,9 @@ async function extractKindleBitmapInMainWorld() {
 
     const unionW = Math.max(1, maxR - minL);
     const unionH = Math.max(1, maxB - minT);
-    // Optimal OCR/Vision resolution: ~960px for 1-column, ~1240px for 2-column (~65KB JPEG vs ~900KB at 1920px!)
-    const dpr = Math.min(1.65, Math.max(1.25, window.devicePixelRatio || 1.5));
-    const maxDim = pages.length >= 2 ? 1240 : 960;
+    // Grayscale book-text optimization: ~880px 1-col / ~1140px 2-col @ JPEG 0.68 (~38-55KB payload!)
+    const dpr = Math.min(1.5, Math.max(1.2, window.devicePixelRatio || 1.5));
+    const maxDim = pages.length >= 2 ? 1140 : 880;
     const scale = Math.min(dpr, maxDim / Math.max(unionW, unionH));
 
     const outW = Math.max(1, Math.round(unionW * scale));
@@ -195,6 +195,9 @@ async function extractKindleBitmapInMainWorld() {
     outCanvas.width = outW;
     outCanvas.height = outH;
     const ctx = outCanvas.getContext("2d", { willReadFrequently: true });
+    if ("filter" in ctx) {
+      ctx.filter = "grayscale(1) contrast(1.08)";
+    }
 
     // Preserve reader paper color (white / sepia / green / dark mode) behind transparent glyph bitmaps
     let bgColor = "#FFFFFF";
@@ -244,7 +247,7 @@ async function extractKindleBitmapInMainWorld() {
       ok: true,
       directCropped: true,
       pageColumns: pages.length,
-      dataUrl: outCanvas.toDataURL("image/jpeg", 0.74)
+      dataUrl: outCanvas.toDataURL("image/jpeg", 0.68)
     };
   } catch (err) {
     return {

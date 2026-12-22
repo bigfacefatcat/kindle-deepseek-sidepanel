@@ -1137,6 +1137,8 @@ async function runStreamingTranslation({
   renderTranslationView("", "", true);
   dom.readingPane.scrollTop = 0;
 
+  const streamStartAt = Date.now();
+  let firstTokenRecorded = false;
   let rafPending = false;
   try {
     const result = await streamDeepSeekCompletion({
@@ -1148,6 +1150,11 @@ async function runStreamingTranslation({
       disableThinking,
       signal: controller.signal,
       onUpdate: (partialText, partialReasoning) => {
+        if (!firstTokenRecorded && (partialText || partialReasoning)) {
+          firstTokenRecorded = true;
+          const ttftSec = ((Date.now() - streamStartAt) / 1000).toFixed(1);
+          dom.enginePill.textContent = `${engineLabel} · 首字 ${ttftSec}s`;
+        }
         state.currentMarkdown = partialText;
         state.currentReasoning = partialReasoning;
         if (!rafPending) {
