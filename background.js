@@ -98,7 +98,7 @@ chrome.commands.onCommand.addListener((command) => {
 async function ensureContentScript(tabId) {
   try {
     const ping = await chrome.tabs.sendMessage(tabId, { type: "KDS_PING" });
-    if (ping && ping.ok && ping.version === "1.1.6") return true;
+    if (ping && ping.ok && ping.version === "1.1.7") return true;
   } catch (_) {
     // Not injected or outdated isolated context
   }
@@ -183,8 +183,9 @@ async function extractKindleBitmapInMainWorld() {
 
     const unionW = Math.max(1, maxR - minL);
     const unionH = Math.max(1, maxB - minT);
-    const dpr = Math.min(2.5, Math.max(1.5, window.devicePixelRatio || 2));
-    const maxDim = 1920;
+    // Optimal OCR/Vision resolution: ~960px for 1-column, ~1240px for 2-column (~65KB JPEG vs ~900KB at 1920px!)
+    const dpr = Math.min(1.65, Math.max(1.25, window.devicePixelRatio || 1.5));
+    const maxDim = pages.length >= 2 ? 1240 : 960;
     const scale = Math.min(dpr, maxDim / Math.max(unionW, unionH));
 
     const outW = Math.max(1, Math.round(unionW * scale));
@@ -193,7 +194,7 @@ async function extractKindleBitmapInMainWorld() {
     const outCanvas = document.createElement("canvas");
     outCanvas.width = outW;
     outCanvas.height = outH;
-    const ctx = outCanvas.getContext("2d");
+    const ctx = outCanvas.getContext("2d", { willReadFrequently: true });
 
     // Preserve reader paper color (white / sepia / green / dark mode) behind transparent glyph bitmaps
     let bgColor = "#FFFFFF";
@@ -223,7 +224,8 @@ async function extractKindleBitmapInMainWorld() {
       let drawn = false;
       try {
         ctx.drawImage(node, dx, dy, dw, dh);
-        outCanvas.toDataURL("image/jpeg", 0.3); // verify untainted
+        // 1-pixel taint probe (0.001ms) instead of full-canvas JPEG re-encode!
+        ctx.getImageData(0, 0, 1, 1);
         drawn = true;
       } catch (_) {
         drawn = false;
@@ -242,7 +244,7 @@ async function extractKindleBitmapInMainWorld() {
       ok: true,
       directCropped: true,
       pageColumns: pages.length,
-      dataUrl: outCanvas.toDataURL("image/jpeg", 0.9)
+      dataUrl: outCanvas.toDataURL("image/jpeg", 0.74)
     };
   } catch (err) {
     return {

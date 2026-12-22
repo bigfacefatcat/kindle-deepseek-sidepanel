@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DeepRead 伴读侧边栏 — AI Page Translator for Kindle",
   "short_name": "DeepRead",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "description": "专为 Amazon Kindle 网页版打造的 DeepSeek 自动跟页整页精译侧边栏（仅在 read.amazon.* 运行，支持单双栏画布识别、双语对照与翻页秒切缓存）。",
   "permissions": [
     "sidePanel",

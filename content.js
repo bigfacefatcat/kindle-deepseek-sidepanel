@@ -6,7 +6,7 @@
  * - Active post-turn settlement poller: waits until new blob image(s) / location text actually finish loading & painting
  */
 (() => {
-  const CONTENT_VERSION = "1.1.6";
+  const CONTENT_VERSION = "1.1.7";
   const SUPERSEDE_EVENT = "kds:supersede-isolated-instance";
   if (window.__KDS_CONTENT_VERSION__ === CONTENT_VERSION) return;
 
@@ -114,16 +114,6 @@
       }
     }
 
-    // Fallback scan for leaf elements containing "位于 36/4523" / "Page X"
-    const leaves = document.querySelectorAll("span, div, p");
-    for (let i = 0; i < Math.min(leaves.length, 500); i++) {
-      const el = leaves[i];
-      if (el.children.length > 2) continue;
-      const t = (el.textContent || "").replace(/\s+/g, " ").trim();
-      if (t.length >= 3 && t.length <= 80 && PROGRESS_RE.test(t) && isElementVisible(el)) {
-        return t;
-      }
-    }
     // Fallback: even when Kindle auto-hides #kr-bottom-chrome (opacity 0), read its text so progress doesn't flicker!
     const hiddenFooter = document.querySelectorAll(
       "#kindleReader_footer_message, #kr-bottom-chrome span, #kr-bottom-chrome div, [class*='bottom-chrome'] span"
@@ -463,13 +453,18 @@
 
   function emitPageChanged(reason, sig, forcePixelCheck = false) {
     lastEmittedSignature = sig;
+    let payload = null;
+    try {
+      payload = extractFullPagePayload();
+    } catch (_) {}
     safeRuntimeSend({
       type: "KDS_PAGE_CHANGED",
       reason,
       signature: sig,
       forcePixelCheck,
       isKindle: isKindleSite(),
-      progress: extractReadingProgress()
+      progress: (payload && payload.progress) || extractReadingProgress(),
+      payload
     });
   }
 
@@ -477,23 +472,22 @@
    * Passive check triggered by DOM mutations (only emits when structural signature ACTUALLY changed
    * and all page images finished decoding). Never fires on mouse-hover toolbar animations!
    */
-  function schedulePassiveMutationCheck(delayMs = 260) {
+  function schedulePassiveMutationCheck(delayMs = 110) {
     if (passiveMutationTimer) clearTimeout(passiveMutationTimer);
     passiveMutationTimer = setTimeout(() => {
       const target = findKindleCanvasOrImagePage();
       if (target && !target.isComplete) {
-        schedulePassiveMutationCheck(140);
+        schedulePassiveMutationCheck(75);
         return;
       }
       const sig = computeStructuralSignature();
       if (sig === lastEmittedSignature) {
         return;
       }
-      // Wait one animation frame after blob decode so screen buffer actually painted the new bitmap!
       requestAnimationFrame(() => {
         setTimeout(() => {
           emitPageChanged("mutation", computeStructuralSignature(), false);
-        }, 70);
+        }, 25);
       });
     }, delayMs);
   }
@@ -524,7 +518,7 @@
         requestAnimationFrame(() => {
           setTimeout(() => {
             emitPageChanged(reason, computeStructuralSignature(), true);
-          }, 90);
+          }, 25);
         });
         return;
       }
@@ -533,19 +527,19 @@
       if (
         ready &&
         !emittedForPureCanvas &&
-        elapsed >= 520 &&
+        elapsed >= 320 &&
         (!target || !target.imgSrcKey)
       ) {
         emittedForPureCanvas = true;
         emitPageChanged(`${reason}-canvas-probe`, currentSig, true);
       }
 
-      if (elapsed < 2300) {
-        settlePollerTimer = setTimeout(poll, 115);
+      if (elapsed < 2000) {
+        settlePollerTimer = setTimeout(poll, 65);
       }
     };
 
-    settlePollerTimer = setTimeout(poll, 130);
+    settlePollerTimer = setTimeout(poll, 55);
   }
 
   // 1. Filtered MutationObserver: watches real content swaps & blob src updates, ignores hover chrome
@@ -587,7 +581,7 @@
       }
     }
     if (relevant) {
-      schedulePassiveMutationCheck(240);
+      schedulePassiveMutationCheck(110);
     }
   });
 

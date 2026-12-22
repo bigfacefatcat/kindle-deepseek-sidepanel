@@ -828,6 +828,18 @@ body {
   animation: blinkCursor 0.85s steps(2, start) infinite;
 }
 
+.loading-hint {
+  color: var(--text-muted);
+  font-size: 13.5px;
+  letter-spacing: 0.3px;
+  animation: softBreath 1.3s ease-in-out infinite;
+}
+
+@keyframes softBreath {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.95; }
+}
+
 @keyframes blinkCursor {
   to { visibility: hidden; }
 }

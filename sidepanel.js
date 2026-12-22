@@ -44,6 +44,7 @@ const state = {
   selectionAbortController: null,
   pageCache: new Map(), // exact pageHash -> { markdown, reasoning, engineLabel, progress, title, timestamp }
   localBridgeOnline: false,
+  thinkingParamUnsupported: false,
   hasBrowserTextDetector: typeof window.TextDetector === "function"
 };
 
@@ -313,7 +314,11 @@ function renderTranslationView(markdown, reasoning = "", isStreaming = false) {
     dom.reasoningContent.textContent = "";
   }
 
-  dom.translationArticle.innerHTML = renderMarkdownToHtml(markdown, isStreaming);
+  if (isStreaming && !markdown && !reasoning) {
+    dom.translationArticle.innerHTML = `<p class="loading-hint">正在精译本页…</p>`;
+  } else {
+    dom.translationArticle.innerHTML = renderMarkdownToHtml(markdown, isStreaming);
+  }
   dom.translationArticle.classList.remove("hidden");
 }
 
@@ -363,20 +368,23 @@ function computeHighResPageFingerprintFromGray(grayGrid, gridSize = 32) {
   };
 }
 
-function computeCanvasInkFingerprint(sourceCanvas) {
+function computeCanvasInkFingerprint(sourceMedia) {
   const grid = 32;
   const tmp = document.createElement("canvas");
   tmp.width = grid;
   tmp.height = grid;
   const ctx = tmp.getContext("2d", { willReadFrequently: true });
 
-  // Sample central 86% x 86% area to exclude hover < > arrows & outer frame chrome
-  const insetX = Math.round(sourceCanvas.width * 0.07);
-  const insetY = Math.round(sourceCanvas.height * 0.07);
-  const innerW = Math.max(1, sourceCanvas.width - insetX * 2);
-  const innerH = Math.max(1, sourceCanvas.height - insetY * 2);
+  const srcW = sourceMedia.naturalWidth || sourceMedia.width || 1;
+  const srcH = sourceMedia.naturalHeight || sourceMedia.height || 1;
 
-  ctx.drawImage(sourceCanvas, insetX, insetY, innerW, innerH, 0, 0, grid, grid);
+  // Sample central 86% x 86% area to exclude hover < > arrows & outer frame chrome
+  const insetX = Math.round(srcW * 0.07);
+  const insetY = Math.round(srcH * 0.07);
+  const innerW = Math.max(1, srcW - insetX * 2);
+  const innerH = Math.max(1, srcH - insetY * 2);
+
+  ctx.drawImage(sourceMedia, insetX, insetY, innerW, innerH, 0, 0, grid, grid);
   const rgba = ctx.getImageData(0, 0, grid, grid).data;
 
   const gray = new Float32Array(grid * grid);
@@ -398,6 +406,14 @@ function loadImage(dataUrl) {
 
 async function cropScreenshotToBookPage(fullDataUrl, cropRect, alreadyCropped = false) {
   const img = await loadImage(fullDataUrl);
+
+  // FAST PATH: When MAIN-world extractor already cropped & encoded the compact JPEG,
+  // skip redundant full-size canvas creation & second JPEG re-encode completely!
+  if (alreadyCropped && !state.hasBrowserTextDetector) {
+    const fpInfo = computeCanvasInkFingerprint(img);
+    return { canvas: img, jpegDataUrl: fullDataUrl, ...fpInfo };
+  }
+
   let sx = 0;
   let sy = 0;
   let sw = img.naturalWidth;
@@ -412,8 +428,7 @@ async function cropScreenshotToBookPage(fullDataUrl, cropRect, alreadyCropped = 
     sh = Math.min(img.naturalHeight - sy, Math.max(1, Math.round(cropRect.height * scaleY)));
   }
 
-  // Keep sharp resolution up to 1920px wide for dual-column Kindle spreads!
-  const maxDim = 1920;
+  const maxDim = 1240;
   const downscale = Math.min(1, maxDim / Math.max(sw, sh));
   const outW = Math.max(1, Math.round(sw * downscale));
   const outH = Math.max(1, Math.round(sh * downscale));
@@ -425,7 +440,7 @@ async function cropScreenshotToBookPage(fullDataUrl, cropRect, alreadyCropped = 
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
 
   const fpInfo = computeCanvasInkFingerprint(canvas);
-  const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.9);
+  const jpegDataUrl = alreadyCropped ? fullDataUrl : canvas.toDataURL("image/jpeg", 0.74);
   return { canvas, jpegDataUrl, ...fpInfo };
 }
 
@@ -622,20 +637,22 @@ async function streamDeepSeekCompletion({
     return b;
   };
 
+  const useThinkingToggle = !state.thinkingParamUnsupported;
   let res = await fetch(endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`
     },
-    body: JSON.stringify(buildBody(true)),
+    body: JSON.stringify(buildBody(useThinkingToggle)),
     signal
   });
 
-  // Fallback: if a custom proxy doesn't recognize `thinking`, retry seamlessly without it
-  if (!res.ok && (res.status === 400 || res.status === 422) && model.includes("flash")) {
+  // Fallback: if a custom proxy doesn't recognize `thinking`, remember it and retry without double-uploading next time!
+  if (useThinkingToggle && !res.ok && (res.status === 400 || res.status === 422) && model.includes("flash")) {
     const cloneText = await res.clone().text().catch(() => "");
     if (/thinking/i.test(cloneText)) {
+      state.thinkingParamUnsupported = true;
       res = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -744,9 +761,20 @@ const KINDLE_TAB_URL_RE =
 async function extractFromTab(tab) {
   if (!tab || !tab.id) throw new Error("未找到活动标签页");
   const url = tab.url || "";
-  // Without broad <all_urls> or "tabs" permission, non-Kindle tabs have empty `tab.url` or non-Kindle URL
   if (!url || !KINDLE_TAB_URL_RE.test(url)) {
     throw new Error("NON_KINDLE_TAB:当前仅在 Amazon Kindle 网页版 (read.amazon.*) 启用，请切回 Kindle 书页标签页。");
+  }
+
+  // Fast path: try messaging content.js directly first (saves 2 IPC hops when content.js is already active!)
+  try {
+    const fastPayload = await chrome.tabs.sendMessage(tab.id, {
+      type: "KDS_EXTRACT_FULL_PAGE"
+    });
+    if (fastPayload && fastPayload.ok) {
+      return fastPayload;
+    }
+  } catch (_) {
+    // Content script not injected yet; inject below
   }
 
   const ensured = await chrome.runtime.sendMessage({
@@ -777,7 +805,13 @@ function buildLayoutSalt() {
  * and prevents duplicate page-turn notifications from aborting an already-running stream for the SAME page!
  */
 async function translateActivePage(options = {}) {
-  const { force = false, triggerReason = "manual", retryAttempt = 0 } = options;
+  const {
+    force = false,
+    triggerReason = "manual",
+    retryAttempt = 0,
+    prefetchedPayload = null,
+    prefetchedTab = null
+  } = options;
 
   if (!state.settings.apiKey) {
     dom.onboardingState.classList.remove("hidden");
@@ -794,16 +828,20 @@ async function translateActivePage(options = {}) {
   }
 
   state.isExtracting = true;
-  let tab;
-  let extracted;
+  let tab = prefetchedTab;
+  let extracted = prefetchedPayload;
 
   try {
-    tab = await getActiveReaderTab();
-    if (!tab) return;
+    if (!tab) {
+      tab = await getActiveReaderTab();
+      if (!tab) return;
+    }
     state.activeTabId = tab.id;
     state.activeWindowId = tab.windowId;
 
-    extracted = await extractFromTab(tab);
+    if (!extracted || !extracted.ok) {
+      extracted = await extractFromTab(tab);
+    }
   } catch (err) {
     state.isExtracting = false;
     const msg = String(err.message || err);
@@ -965,28 +1003,32 @@ async function translateActivePage(options = {}) {
     let ocrMethodUsed = "";
 
     if (strategy !== "vision_direct") {
-      // Tier 1: Local Apple Vision Micro-Bridge (127.0.0.1:18991) - only try immediately if online or on periodic check
-      try {
-        setStatus("busy", "本地识字...");
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), state.localBridgeOnline ? 5000 : 450);
-        const res = await fetch(`${LOCAL_OCR_BRIDGE_URL}/ocr`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image: jpegDataUrl }),
-          signal: ctrl.signal
-        });
-        clearTimeout(timer);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.ok && (data.text || "").trim().length >= 6) {
-            ocrText = data.text.trim();
-            ocrMethodUsed = "Apple Vision 本地";
-            state.localBridgeOnline = true;
+      // Tier 1: Local Apple Vision Micro-Bridge (127.0.0.1:18991)
+      // CRITICAL SPEED FIX: Only hit localhost:18991 if checkOcrCapabilities confirmed it's online (or user forced local_first)!
+      // Eliminates 450ms dead TCP/abort wait + 1MB JSON serialization on every single page turn!
+      if (state.localBridgeOnline || strategy === "local_first") {
+        try {
+          setStatus("busy", "本地识字...");
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), state.localBridgeOnline ? 4000 : 450);
+          const res = await fetch(`${LOCAL_OCR_BRIDGE_URL}/ocr`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ image: jpegDataUrl }),
+            signal: ctrl.signal
+          });
+          clearTimeout(timer);
+          if (res.ok) {
+            const data = await res.json();
+            if (data.ok && (data.text || "").trim().length >= 6) {
+              ocrText = data.text.trim();
+              ocrMethodUsed = "Apple Vision 本地";
+              state.localBridgeOnline = true;
+            }
           }
+        } catch (_) {
+          state.localBridgeOnline = false;
         }
-      } catch (_) {
-        state.localBridgeOnline = false;
       }
 
       // Tier 2: Chrome Native TextDetector
@@ -1095,6 +1137,7 @@ async function runStreamingTranslation({
   renderTranslationView("", "", true);
   dom.readingPane.scrollTop = 0;
 
+  let rafPending = false;
   try {
     const result = await streamDeepSeekCompletion({
       messages: [
@@ -1107,7 +1150,19 @@ async function runStreamingTranslation({
       onUpdate: (partialText, partialReasoning) => {
         state.currentMarkdown = partialText;
         state.currentReasoning = partialReasoning;
-        renderTranslationView(partialText, partialReasoning, true);
+        if (!rafPending) {
+          rafPending = true;
+          const scheduleRender =
+            typeof requestAnimationFrame === "function"
+              ? requestAnimationFrame
+              : (fn) => setTimeout(fn, 16);
+          scheduleRender(() => {
+            rafPending = false;
+            if (state.abortController === controller) {
+              renderTranslationView(state.currentMarkdown, state.currentReasoning, true);
+            }
+          });
+        }
       }
     });
 
@@ -1395,7 +1450,12 @@ function bindEvents() {
       if (!state.settings.autoFollow || !state.settings.apiKey) return;
       getActiveReaderTab().then((activeTab) => {
         if (activeTab && activeTab.id === msg.tabId) {
-          translateActivePage({ force: false, triggerReason: msg.reason || "page-turn" });
+          translateActivePage({
+            force: false,
+            triggerReason: msg.reason || "page-turn",
+            prefetchedPayload: msg.payload || null,
+            prefetchedTab: activeTab
+          });
         }
       });
     } else if (msg.type === "KDS_SELECTION_SNIPPET") {
