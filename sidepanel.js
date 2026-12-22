@@ -107,6 +107,8 @@ function applySettingsToUI() {
 
   if (!s.apiKey && !state.currentMarkdown) {
     dom.onboardingState.classList.remove("hidden");
+  } else if (s.apiKey) {
+    dom.onboardingState.classList.add("hidden");
   }
 }
 
@@ -340,15 +342,21 @@ function loadImage(dataUrl) {
   });
 }
 
-async function cropScreenshotToBookPage(fullDataUrl, cropRect) {
+async function cropScreenshotToBookPage(fullDataUrl, cropRect, alreadyCropped = false) {
   const img = await loadImage(fullDataUrl);
-  const scaleX = img.naturalWidth / Math.max(1, cropRect.viewportWidth || img.naturalWidth);
-  const scaleY = img.naturalHeight / Math.max(1, cropRect.viewportHeight || img.naturalHeight);
+  let sx = 0;
+  let sy = 0;
+  let sw = img.naturalWidth;
+  let sh = img.naturalHeight;
 
-  const sx = Math.max(0, Math.round(cropRect.x * scaleX));
-  const sy = Math.max(0, Math.round(cropRect.y * scaleY));
-  const sw = Math.min(img.naturalWidth - sx, Math.max(1, Math.round(cropRect.width * scaleX)));
-  const sh = Math.min(img.naturalHeight - sy, Math.max(1, Math.round(cropRect.height * scaleY)));
+  if (!alreadyCropped && cropRect) {
+    const scaleX = img.naturalWidth / Math.max(1, cropRect.viewportWidth || img.naturalWidth);
+    const scaleY = img.naturalHeight / Math.max(1, cropRect.viewportHeight || img.naturalHeight);
+    sx = Math.max(0, Math.round(cropRect.x * scaleX));
+    sy = Math.max(0, Math.round(cropRect.y * scaleY));
+    sw = Math.min(img.naturalWidth - sx, Math.max(1, Math.round(cropRect.width * scaleX)));
+    sh = Math.min(img.naturalHeight - sy, Math.max(1, Math.round(cropRect.height * scaleY)));
+  }
 
   // Keep sharp resolution up to 1920px wide for dual-column Kindle spreads!
   const maxDim = 1920;
@@ -848,17 +856,19 @@ async function translateActivePage(options = {}) {
     }
 
     const capRes = await chrome.runtime.sendMessage({
-      type: "CAPTURE_VISIBLE_TAB",
+      type: "CAPTURE_KINDLE_PAGE",
+      tabId: tab.id,
       windowId: tab.windowId
     });
     if (!capRes || !capRes.ok) {
-      showError(capRes?.error || "无法截取当前 Kindle 书页画面");
+      showError(capRes?.error || "无法提取当前 Kindle 书页画面");
       return;
     }
 
     const { canvas, jpegDataUrl, fingerprint, isBlankFrame } = await cropScreenshotToBookPage(
       capRes.dataUrl,
-      extracted.cropRect
+      extracted.cropRect,
+      Boolean(capRes.directCropped)
     );
 
     // Guard against capturing a blank white/dark transition flash mid-page-turn!
