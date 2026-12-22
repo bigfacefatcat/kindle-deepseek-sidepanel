@@ -52,6 +52,8 @@ const dom = {};
 
 function bindDom() {
   const ids = [
+    "appShell", "aaToggleBtn", "aaPopover", "fontSizeVal",
+    "themeSwatchGroup", "layoutSegGroup",
     "statusDot", "statusBadge", "themeBtn", "fontDownBtn", "fontUpBtn",
     "settingsToggleBtn", "autoFollowToggle", "layoutModeSelect", "translateNowBtn",
     "settingsDrawer", "closeSettingsBtn", "apiKeyInput", "toggleKeyVisBtn",
@@ -89,11 +91,52 @@ async function saveSettings(partial = {}) {
   applySettingsToUI();
 }
 
+function syncPopoverStateClass() {
+  if (!dom.appShell) return;
+  const anyOpen =
+    (dom.aaPopover && !dom.aaPopover.classList.contains("hidden")) ||
+    (dom.settingsDrawer && !dom.settingsDrawer.classList.contains("hidden"));
+  dom.appShell.classList.toggle("popover-open", Boolean(anyOpen));
+  if (dom.aaToggleBtn && dom.aaPopover) {
+    dom.aaToggleBtn.classList.toggle("active", !dom.aaPopover.classList.contains("hidden"));
+  }
+  if (dom.settingsToggleBtn && dom.settingsDrawer) {
+    dom.settingsToggleBtn.classList.toggle(
+      "active",
+      !dom.settingsDrawer.classList.contains("hidden")
+    );
+  }
+}
+
+function closeAllPopovers() {
+  if (dom.aaPopover) dom.aaPopover.classList.add("hidden");
+  if (dom.settingsDrawer) dom.settingsDrawer.classList.add("hidden");
+  syncPopoverStateClass();
+}
+
 function applySettingsToUI() {
   const s = state.settings;
   document.documentElement.setAttribute("data-theme", s.theme || "sepia");
   document.documentElement.style.setProperty("--reading-font-size", `${s.fontSize || 16}px`);
   dom.themeBtn.textContent = THEME_NAMES[s.theme] || "纸张";
+  if (dom.fontSizeVal) dom.fontSizeVal.textContent = `${s.fontSize || 16}`;
+
+  // Sync paper theme swatches
+  if (dom.themeSwatchGroup && dom.themeSwatchGroup.querySelectorAll) {
+    for (const btn of dom.themeSwatchGroup.querySelectorAll("[data-theme-val]")) {
+      btn.classList.toggle("active", btn.getAttribute("data-theme-val") === (s.theme || "sepia"));
+    }
+  }
+
+  // Sync layout segmented pills
+  if (dom.layoutSegGroup && dom.layoutSegGroup.querySelectorAll) {
+    for (const btn of dom.layoutSegGroup.querySelectorAll("[data-layout-val]")) {
+      btn.classList.toggle(
+        "active",
+        btn.getAttribute("data-layout-val") === (s.layoutMode || "immersive")
+      );
+    }
+  }
 
   dom.autoFollowToggle.checked = Boolean(s.autoFollow);
   dom.layoutModeSelect.value = s.layoutMode;
@@ -104,6 +147,10 @@ function applySettingsToUI() {
   dom.ocrStrategySelect.value = s.ocrStrategy;
   dom.baseUrlInput.value = s.baseUrl || "https://api.deepseek.com";
   dom.glossaryInput.value = s.glossary || "";
+
+  if (dom.appShell) {
+    dom.appShell.classList.toggle("needs-setup", !s.apiKey);
+  }
 
   if (!s.apiKey && !state.currentMarkdown) {
     dom.onboardingState.classList.remove("hidden");
@@ -118,6 +165,11 @@ function setStatus(mode, text) {
   else if (mode === "busy") dom.statusDot.classList.add("busy");
   else if (mode === "error") dom.statusDot.classList.add("error");
   dom.statusBadge.textContent = text;
+
+  if (dom.appShell) {
+    dom.appShell.classList.toggle("is-busy", mode === "busy");
+    dom.appShell.classList.toggle("is-error", mode === "error");
+  }
 }
 
 function showError(msg) {
@@ -541,7 +593,8 @@ async function streamDeepSeekCompletion({
   const apiKey = (state.settings.apiKey || "").trim();
   if (!apiKey) {
     dom.settingsDrawer.classList.remove("hidden");
-    throw new Error("请先在右上角【设置】中填入您的 DeepSeek API Key。");
+    syncPopoverStateClass();
+    throw new Error("请先在右上角齿轮设置中填入您的 DeepSeek API Key。");
   }
 
   const baseUrl = (state.settings.baseUrl || "https://api.deepseek.com").replace(/\/+$/, "");
@@ -734,6 +787,7 @@ async function translateActivePage(options = {}) {
   if (!state.settings.apiKey) {
     dom.onboardingState.classList.remove("hidden");
     dom.settingsDrawer.classList.remove("hidden");
+    syncPopoverStateClass();
     setStatus("error", "未配密钥");
     return;
   }
@@ -775,8 +829,9 @@ async function translateActivePage(options = {}) {
   state.currentBookTitle = extracted.title || tab.title || "未命名书页";
   state.currentProgress = extracted.progress || "";
   state.currentPageColumns = extracted.pageColumns || 1;
+  // Clean concise progress header: prefer location ("位于 78/4523 • 1%") over noisy repeated "Kindle" title
   dom.bookProgressText.textContent =
-    [state.currentBookTitle, state.currentProgress].filter(Boolean).join(" · ") || "当前书页";
+    state.currentProgress || state.currentBookTitle || "当前书页";
 
   const layoutSalt = buildLayoutSalt();
 
@@ -1009,7 +1064,10 @@ async function runStreamingTranslation({
   const controller = new AbortController();
   state.abortController = controller;
   state.inFlightHash = pageHash;
+  // Swap Refresh icon <-> Stop icon cleanly during active streaming
   dom.stopStreamBtn.disabled = false;
+  dom.stopStreamBtn.classList.remove("hidden");
+  dom.translateNowBtn.classList.add("hidden");
   showError("");
 
   const isVision = Boolean(jpegDataUrl && !sourceText);
@@ -1110,6 +1168,8 @@ async function runStreamingTranslation({
       state.abortController = null;
       state.inFlightHash = "";
       dom.stopStreamBtn.disabled = true;
+      dom.stopStreamBtn.classList.add("hidden");
+      dom.translateNowBtn.classList.remove("hidden");
     }
   }
 }
@@ -1171,11 +1231,46 @@ async function translateSelectionSnippet(textOverride) {
 
 function bindEvents() {
   dom.translateNowBtn.addEventListener("click", () => {
-    translateActivePage({ force: false, triggerReason: "manual" });
+    closeAllPopovers();
+    translateActivePage({ force: true, triggerReason: "manual" });
   });
 
   dom.forceRetranslateBtn.addEventListener("click", () => {
+    closeAllPopovers();
     translateActivePage({ force: true, triggerReason: "manual" });
+  });
+
+  // Kindle-style "Aa" Popover toggle
+  dom.aaToggleBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    dom.settingsDrawer.classList.add("hidden");
+    dom.aaPopover.classList.toggle("hidden");
+    syncPopoverStateClass();
+  });
+
+  // Paper swatch direct selection
+  dom.themeSwatchGroup.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-theme-val]");
+    if (!btn) return;
+    saveSettings({ theme: btn.getAttribute("data-theme-val") });
+  });
+
+  // Layout segmented pill selection
+  dom.layoutSegGroup.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-layout-val]");
+    if (!btn) return;
+    const val = btn.getAttribute("data-layout-val");
+    if (val === state.settings.layoutMode) return;
+    await saveSettings({ layoutMode: val });
+    closeAllPopovers();
+    if (state.settings.apiKey) {
+      translateActivePage({ force: true, triggerReason: "layout-change" });
+    }
+  });
+
+  // Dismiss floating popovers when clicking the reading canvas
+  dom.readingPane.addEventListener("click", () => {
+    closeAllPopovers();
   });
 
   dom.autoFollowToggle.addEventListener("change", async () => {
@@ -1210,21 +1305,27 @@ function bindEvents() {
     saveSettings({ fontSize: nextSize });
   });
 
-  dom.settingsToggleBtn.addEventListener("click", () => {
+  dom.settingsToggleBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    dom.aaPopover.classList.add("hidden");
     dom.settingsDrawer.classList.toggle("hidden");
+    syncPopoverStateClass();
     if (!dom.settingsDrawer.classList.contains("hidden")) {
       checkOcrCapabilities();
     }
   });
 
-  dom.openSettingsFromEmptyBtn.addEventListener("click", () => {
+  dom.openSettingsFromEmptyBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    dom.aaPopover.classList.add("hidden");
     dom.settingsDrawer.classList.remove("hidden");
+    syncPopoverStateClass();
     dom.apiKeyInput.focus();
     checkOcrCapabilities();
   });
 
   dom.closeSettingsBtn.addEventListener("click", () => {
-    dom.settingsDrawer.classList.add("hidden");
+    closeAllPopovers();
   });
 
   dom.toggleKeyVisBtn.addEventListener("click", () => {
@@ -1245,13 +1346,14 @@ function bindEvents() {
       baseUrl: dom.baseUrlInput.value.trim() || "https://api.deepseek.com",
       glossary: dom.glossaryInput.value.trim()
     });
-    dom.settingsDrawer.classList.add("hidden");
+    closeAllPopovers();
     if (state.settings.apiKey) {
       translateActivePage({ force: true, triggerReason: "settings-saved" });
     }
   });
 
   dom.previewToggleBtn.addEventListener("click", () => {
+    closeAllPopovers();
     dom.capturePreviewSection.classList.toggle("hidden");
   });
 

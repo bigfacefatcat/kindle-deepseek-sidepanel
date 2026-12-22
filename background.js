@@ -88,7 +88,7 @@ chrome.commands.onCommand.addListener((command) => {
 async function ensureContentScript(tabId) {
   try {
     const ping = await chrome.tabs.sendMessage(tabId, { type: "KDS_PING" });
-    if (ping && ping.ok && ping.version === "1.1.3") return true;
+    if (ping && ping.ok && ping.version === "1.1.4") return true;
   } catch (_) {
     // Not injected or outdated isolated context
   }

@@ -3,55 +3,114 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kindle DeepSeek 伴读侧边栏</title>
+  <title>DeepRead 伴读侧边栏</title>
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Header & Auto-Follow Control Bar -->
-    <header class="topbar">
-      <div class="brand-row">
-        <div class="brand-title">
-          <span class="brand-dot" id="statusDot" title="就绪"></span>
-          <span class="brand-name">Kindle · DeepSeek</span>
-          <span class="status-badge" id="statusBadge">待命</span>
-        </div>
-        <div class="top-actions">
-          <button class="icon-btn" id="themeBtn" title="切换阅读纸张主题（羊皮纸 / 墨水白 / 夜读黑）">纸张</button>
-          <button class="icon-btn" id="fontDownBtn" title="缩小字号">A-</button>
-          <button class="icon-btn" id="fontUpBtn" title="放大字号">A+</button>
-          <button class="icon-btn" id="settingsToggleBtn" title="API 与识别设置">设置</button>
-        </div>
+  <div class="app-shell" id="appShell">
+    <!-- Minimalist Single-Line Zen Top Bar (controls auto-hide when cursor leaves sidepanel) -->
+    <header class="zen-topbar" id="zenTopbar">
+      <div class="zen-meta" title="当前伴读状态与阅读位置">
+        <span class="brand-dot" id="statusDot"></span>
+        <span class="book-progress" id="bookProgressText">等待 Kindle 书页</span>
+        <span class="status-badge" id="statusBadge">待命</span>
       </div>
 
-      <div class="control-row">
-        <label class="auto-toggle" title="开启后，在 Kindle 翻页或电子书滚动时自动提取并整页翻译（快捷键 Alt+Shift+A）">
-          <input type="checkbox" id="autoFollowToggle" checked />
-          <span class="toggle-track"><span class="toggle-thumb"></span></span>
-          <span class="toggle-label">自动跟页</span>
-        </label>
+      <div class="zen-controls" id="zenControls">
+        <!-- Smart Refresh / Translate / Stop Button -->
+        <button class="zen-icon-btn" id="translateNowBtn" title="重新精译当前页 (Alt+Shift+T)">
+          <svg class="icon-svg" id="refreshIconSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
+        <button class="zen-icon-btn stop-mode hidden" id="stopStreamBtn" title="停止当前输出" disabled>
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6.5" y="6.5" width="11" height="11" rx="2" />
+          </svg>
+        </button>
 
-        <select id="layoutModeSelect" class="compact-select" title="译文排版模式">
-          <option value="immersive">沉浸纯译文</option>
-          <option value="bilingual">双语段落对照</option>
-          <option value="guided">译文 + 本页导读</option>
-        </select>
+        <!-- Kindle-Style "Aa" Reading Appearance & Layout Popover Trigger -->
+        <button class="zen-icon-btn aa-trigger" id="aaToggleBtn" title="纸张、字号与排版选项">
+          Aa
+        </button>
 
-        <button class="primary-btn" id="translateNowBtn" title="立即翻译当前可见整页（快捷键 Alt+Shift+T）">
-          译本页
+        <!-- Minimalist Gear Icon for API & Engine Settings -->
+        <button class="zen-icon-btn" id="settingsToggleBtn" title="API 密钥与模型设置">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3.2" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
         </button>
       </div>
     </header>
 
-    <!-- Collapsible Settings Panel -->
-    <section class="settings-drawer hidden" id="settingsDrawer">
+    <!-- Floating Kindle-Style "Aa" Popover (Typography, Paper Swatches, Layout & Auto-Follow) -->
+    <section class="floating-popover hidden" id="aaPopover">
+      <!-- Paper Swatches -->
+      <div class="aa-row">
+        <span class="aa-label">纸张</span>
+        <div class="swatch-group" id="themeSwatchGroup">
+          <button type="button" class="paper-swatch swatch-sepia active" data-theme-val="sepia">羊皮纸</button>
+          <button type="button" class="paper-swatch swatch-paperwhite" data-theme-val="paperwhite">墨水白</button>
+          <button type="button" class="paper-swatch swatch-dark" data-theme-val="dark">夜读黑</button>
+        </div>
+        <!-- Hidden legacy button reference kept for compatibility -->
+        <button class="hidden" id="themeBtn" type="button">纸张</button>
+      </div>
+
+      <!-- Font Size Stepper -->
+      <div class="aa-row">
+        <span class="aa-label">字号</span>
+        <div class="stepper-group">
+          <button class="stepper-btn" id="fontDownBtn" type="button" title="缩小字号">A-</button>
+          <span class="stepper-val" id="fontSizeVal">16</span>
+          <button class="stepper-btn" id="fontUpBtn" type="button" title="放大字号">A+</button>
+        </div>
+      </div>
+
+      <!-- Reading Layout Segmented Control -->
+      <div class="aa-row">
+        <span class="aa-label">排版</span>
+        <div class="seg-group" id="layoutSegGroup">
+          <button type="button" class="seg-btn active" data-layout-val="immersive">纯译文</button>
+          <button type="button" class="seg-btn" data-layout-val="bilingual">双语对照</button>
+          <button type="button" class="seg-btn" data-layout-val="guided">译文+导读</button>
+        </div>
+        <select id="layoutModeSelect" class="hidden">
+          <option value="immersive">沉浸纯译文</option>
+          <option value="bilingual">双语段落对照</option>
+          <option value="guided">译文 + 本页导读</option>
+        </select>
+      </div>
+
+      <div class="aa-divider"></div>
+
+      <!-- Auto-Follow & Page Diagnostics Tucked Cleanly Inside Popover -->
+      <div class="aa-row aa-between">
+        <label class="auto-toggle" title="开启后在 Kindle 翻页时自动跟译（快捷键 Alt+Shift+A）">
+          <input type="checkbox" id="autoFollowToggle" checked />
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          <span class="toggle-label">翻页自动跟译</span>
+        </label>
+
+        <div class="aa-sub-actions">
+          <span class="engine-pill" id="enginePill">待命</span>
+          <button class="text-btn hidden" id="previewToggleBtn" type="button">原页缩略图</button>
+          <button class="text-btn" id="forceRetranslateBtn" type="button" title="忽略缓存强制重译">强制重译</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Collapsible API & Engine Settings Popover -->
+    <section class="floating-popover settings-popover hidden" id="settingsDrawer">
       <div class="settings-header">
         <span>DeepSeek 接口与识别引擎</span>
-        <button class="text-btn" id="closeSettingsBtn">收起</button>
+        <button class="text-btn" id="closeSettingsBtn" type="button">完成</button>
       </div>
 
       <div class="field-group">
-        <label for="apiKeyInput">DeepSeek API Key <span class="hint">（仅存于本地浏览器，绝不外传）</span></label>
+        <label for="apiKeyInput">DeepSeek API Key <span class="hint">（仅存本机）</span></label>
         <div class="input-row">
           <input type="password" id="apiKeyInput" placeholder="sk-..." autocomplete="off" spellcheck="false" />
           <button class="ghost-btn" id="toggleKeyVisBtn" type="button">显隐</button>
@@ -63,8 +122,8 @@
           <label for="modelSelect">翻译模型</label>
           <select id="modelSelect">
             <option value="deepseek-chat">deepseek-chat（极速书籍精译）</option>
-            <option value="deepseek-reasoner">deepseek-reasoner（深度长难句推演）</option>
-            <option value="deepseek-flash">deepseek-flash（原生多模态视觉）</option>
+            <option value="deepseek-reasoner">deepseek-reasoner（深度推演）</option>
+            <option value="deepseek-flash">deepseek-flash（多模态视觉）</option>
           </select>
         </div>
 
@@ -83,18 +142,18 @@
         <div class="field-group">
           <label for="styleSelect">译文文风</label>
           <select id="styleSelect">
-            <option value="literary">信达雅 · 出版级书籍精译</option>
-            <option value="academic">严谨精准 · 学术与非虚构</option>
-            <option value="plain">流畅通俗 · 轻松白话伴读</option>
+            <option value="literary">信达雅 · 出版级精译</option>
+            <option value="academic">严谨精准 · 学术非虚构</option>
+            <option value="plain">流畅通俗 · 轻松白话</option>
           </select>
         </div>
 
         <div class="field-group">
-          <label for="ocrStrategySelect">Kindle 画布页识别</label>
+          <label for="ocrStrategySelect">画布识别</label>
           <select id="ocrStrategySelect">
-            <option value="auto">自动优选（本地 OCR → 视觉直译）</option>
-            <option value="local_first">仅本地 OCR + 文本模型</option>
-            <option value="vision_direct">仅多模态视觉直译 (image_url)</option>
+            <option value="auto">自动优选</option>
+            <option value="local_first">仅本地 OCR</option>
+            <option value="vision_direct">仅视觉直译</option>
           </select>
         </div>
       </div>
@@ -105,42 +164,27 @@
       </div>
 
       <div class="field-group">
-        <label for="glossaryInput">专有名词 / 额外译注要求（可选）</label>
-        <input type="text" id="glossaryInput" placeholder="例如：保留人名不译；Heisenberg 译为海森堡" />
+        <label for="glossaryInput">专有名词 / 额外译注（可选）</label>
+        <input type="text" id="glossaryInput" placeholder="例如：保留人名不译" />
       </div>
 
       <div class="ocr-health-box" id="ocrHealthBox">
         <div class="ocr-health-row">
-          <span>本地 OCR 状态：</span>
+          <span>本地 OCR：</span>
           <span id="ocrHealthText">检测中...</span>
-          <button class="text-btn" id="recheckOcrBtn" type="button">刷新检测</button>
+          <button class="text-btn" id="recheckOcrBtn" type="button">刷新</button>
         </div>
         <p class="ocr-tip">
-          提示：Kindle 网页版（<code>read.amazon.*</code>）采用 DRM 图片画布渲染。启动附带的
-          <code>python3 tools/macos_ocr_bridge.py</code> 或开启 Chrome
-          <code>TextDetector</code> 后，可用 Apple 原生视觉零成本毫秒级识字并交由
-          <code>deepseek-chat</code> 精译。
+          macOS 可选在终端运行 <code>python3 tools/macos_ocr_bridge.py</code> 开启零成本离线识字。
         </p>
       </div>
 
       <div class="settings-footer">
-        <button class="primary-btn full-width" id="saveSettingsBtn" type="button">保存设置</button>
+        <button class="primary-btn full-width" id="saveSettingsBtn" type="button">保存并生效</button>
       </div>
     </section>
 
-    <!-- Book Metadata & Captured Page Strip -->
-    <section class="page-meta-bar" id="pageMetaBar">
-      <div class="meta-left">
-        <span class="engine-pill" id="enginePill">等待书页</span>
-        <span class="book-progress" id="bookProgressText">打开 Kindle 或网页电子书即可自动伴读</span>
-      </div>
-      <div class="meta-right">
-        <button class="text-btn hidden" id="previewToggleBtn" title="查看当前截取的 Kindle 书页缩略图">书页预览</button>
-        <button class="text-btn" id="forceRetranslateBtn" title="忽略缓存重新翻译当前页">重译</button>
-      </div>
-    </section>
-
-    <!-- Optional Cropped Kindle Canvas Thumbnail + OCR Raw Text Preview -->
+    <!-- Optional Cropped Kindle Canvas Thumbnail Preview (toggled from Aa -> 原页缩略图) -->
     <section class="capture-preview hidden" id="capturePreviewSection">
       <div class="preview-inner">
         <img id="capturedPageImg" alt="当前截取书页" />
@@ -151,32 +195,32 @@
       </div>
     </section>
 
-    <!-- Selection Quick-Translate Floating Banner (when user highlights a sentence) -->
+    <!-- Selection Quick-Translate Floating Card -->
     <section class="selection-card hidden" id="selectionCard">
       <div class="selection-header">
         <span class="selection-tag">划词速译</span>
         <div class="selection-actions">
-          <button class="text-btn" id="translateSelectionBtn">精译选中句</button>
-          <button class="text-btn" id="closeSelectionBtn">关闭</button>
+          <button class="text-btn" id="translateSelectionBtn" type="button">精译选中句</button>
+          <button class="text-btn" id="closeSelectionBtn" type="button">关闭</button>
         </div>
       </div>
       <div class="selection-source" id="selectionSourceText"></div>
       <div class="selection-result hidden" id="selectionResultText"></div>
     </section>
 
-    <!-- Main Full-Page Translation Reading Area -->
+    <!-- Main Full-Page Translation Reading Canvas -->
     <main class="reading-pane" id="readingPane">
       <!-- Missing API Key Onboarding -->
-      <div class="empty-state" id="onboardingState">
+      <div class="empty-state hidden" id="onboardingState">
         <div class="empty-icon">📖</div>
         <h2>Kindle 整页自动伴读已就绪</h2>
         <p>在右侧常驻伴读：每当您在 <strong>Amazon Kindle 网页版</strong> 中翻页，侧边栏将自动提取整页内容并流式精译。</p>
         <ol class="setup-steps">
-          <li>点击右上角 <strong>设置</strong> 填入您的 DeepSeek API Key</li>
-          <li>打开 <code>read.amazon.com</code>（或各区 Kindle 阅读页）打开书籍</li>
-          <li>保持 <strong>自动跟页</strong> 开启，按左右方向键翻页即可无缝伴读</li>
+          <li>点击右上角齿轮图标填入您的 DeepSeek API Key</li>
+          <li>在 <code>read.amazon.com</code> 打开需要伴读的书籍</li>
+          <li>按左右方向键或点击翻页即可无缝伴读</li>
         </ol>
-        <button class="primary-btn" id="openSettingsFromEmptyBtn">立即配置 API Key</button>
+        <button class="primary-btn" id="openSettingsFromEmptyBtn" type="button">配置 API Key</button>
       </div>
 
       <!-- Collapsible DeepSeek Reasoner Thinking Trace -->
@@ -192,13 +236,13 @@
       <article class="translation-article hidden" id="translationArticle"></article>
     </main>
 
-    <!-- Bottom Utility Footer -->
-    <footer class="bottombar">
-      <div class="bottom-stats" id="bottomStats">已缓存 0 页</div>
+    <!-- Whisper-Quiet Bottom Margin Bar (auto-fades out when reading, reveals on hover) -->
+    <footer class="zen-bottombar" id="zenBottombar">
+      <span class="bottom-stats" id="bottomStats">已缓存 0 页</span>
       <div class="bottom-actions">
-        <button class="ghost-btn" id="stopStreamBtn" disabled>停止</button>
-        <button class="ghost-btn" id="copyPageBtn" title="复制当前页译文">复制本页</button>
-        <button class="ghost-btn" id="exportMdBtn" title="将本次阅读已译书页导出为 Markdown 笔记">导出译稿</button>
+        <button class="subtle-action-btn" id="copyPageBtn" type="button" title="复制当前页译文">复制本页</button>
+        <span class="dot-sep">·</span>
+        <button class="subtle-action-btn" id="exportMdBtn" type="button" title="将已译书页导出为 Markdown 笔记">导出译稿</button>
       </div>
     </footer>
   </div>
