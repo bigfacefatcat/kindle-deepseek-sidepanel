@@ -42,8 +42,7 @@ const state = {
   currentPageColumns: 1,
   abortController: null,
   selectionAbortController: null,
-  pageCache: new Map(), // exact pageHash -> { markdown, reasoning, engineLabel, progress, title, sourcePreview, timestamp }
-  sessionHistory: [],
+  pageCache: new Map(), // exact pageHash -> { markdown, reasoning, engineLabel, progress, title, timestamp }
   localBridgeOnline: false,
   hasBrowserTextDetector: typeof window.TextDetector === "function"
 };
@@ -61,12 +60,12 @@ function bindDom() {
     "baseUrlInput", "glossaryInput", "ocrHealthText", "recheckOcrBtn",
     "saveSettingsBtn", "enginePill", "bookProgressText", "previewToggleBtn",
     "forceRetranslateBtn", "capturePreviewSection", "capturedPageImg",
-    "extractedSourcePre", "selectionCard", "selectionSourceText",
+    "selectionCard", "selectionSourceText",
     "selectionResultText", "translateSelectionBtn", "closeSelectionBtn",
     "readingPane", "onboardingState", "openSettingsFromEmptyBtn",
     "reasoningBox", "reasoningSummary", "reasoningContent",
     "errorBanner", "translationArticle", "bottomStats",
-    "stopStreamBtn", "copyPageBtn", "exportMdBtn"
+    "stopStreamBtn"
   ];
   for (const id of ids) {
     dom[id] = document.getElementById(id);
@@ -185,9 +184,12 @@ function showError(msg) {
 
 function updateCacheStats(extraNote = "") {
   const count = state.pageCache.size;
-  dom.bottomStats.textContent = extraNote
-    ? `${extraNote} · 已缓存 ${count} 页`
-    : `已缓存 ${count} 页`;
+  dom.bottomStats.textContent = String(count);
+  const detail = extraNote
+    ? `${extraNote} · 内存暂存 ${count} 页（仅限翻页秒切，关闭即焚）`
+    : `内存暂存 ${count} 页（仅限前后翻页秒切，关闭侧边栏即清空）`;
+  dom.bottomStats.setAttribute("data-tooltip", detail);
+  dom.bottomStats.setAttribute("title", detail);
 }
 
 function sleep(ms) {
@@ -733,13 +735,6 @@ function storePageInCache(hash, record) {
     state.pageCache.delete(oldestKey);
   }
   state.pageCache.set(hash, record);
-
-  const existingIdx = state.sessionHistory.findIndex((item) => item.hash === hash);
-  if (existingIdx >= 0) {
-    state.sessionHistory[existingIdx] = { hash, ...record };
-  } else {
-    state.sessionHistory.push({ hash, ...record });
-  }
   updateCacheStats();
 }
 
@@ -902,10 +897,9 @@ async function translateActivePage(options = {}) {
         state.lastTranslatedHash = structuralBlobHash;
         state.currentMarkdown = cached.markdown;
         state.currentReasoning = cached.reasoning;
-        dom.extractedSourcePre.textContent = cached.sourcePreview || "（多模态视觉直译）";
         renderTranslationView(cached.markdown, cached.reasoning, false);
         setStatus("active", "秒切缓存");
-        updateCacheStats("命中翻页缓存");
+        updateCacheStats("已命中翻页缓存");
         return;
       }
     }
@@ -956,10 +950,9 @@ async function translateActivePage(options = {}) {
       state.lastTranslatedHash = pageHash;
       state.currentMarkdown = cached.markdown;
       state.currentReasoning = cached.reasoning;
-      dom.extractedSourcePre.textContent = cached.sourcePreview || "（多模态视觉直译）";
       renderTranslationView(cached.markdown, cached.reasoning, false);
       setStatus("active", "秒切缓存");
-      updateCacheStats("命中翻页缓存");
+      updateCacheStats("已命中翻页缓存");
       return;
     }
 
@@ -1021,7 +1014,6 @@ async function translateActivePage(options = {}) {
 
     if (ocrText) {
       dom.enginePill.textContent = ocrMethodUsed;
-      dom.extractedSourcePre.textContent = ocrText;
       await runStreamingTranslation({
         pageHash,
         engineLabel: ocrMethodUsed,
@@ -1032,7 +1024,6 @@ async function translateActivePage(options = {}) {
     } else {
       dom.enginePill.textContent =
         extracted.pageColumns >= 2 ? "DeepSeek 双栏视觉" : "DeepSeek 视觉直译";
-      dom.extractedSourcePre.textContent = "（通过极速无思考多模态视觉模型直接识别并整页精译）";
       await runStreamingTranslation({
         pageHash,
         engineLabel: dom.enginePill.textContent,
@@ -1372,41 +1363,28 @@ function bindEvents() {
     }
   });
 
-  dom.copyPageBtn.addEventListener("click", async () => {
-    if (!state.currentMarkdown) return;
-    await navigator.clipboard.writeText(state.currentMarkdown);
-    const prev = dom.copyPageBtn.textContent;
-    dom.copyPageBtn.textContent = "已复制 ✓";
-    setTimeout(() => {
-      dom.copyPageBtn.textContent = prev;
-    }, 1300);
-  });
-
-  dom.exportMdBtn.addEventListener("click", () => {
-    if (state.sessionHistory.length === 0) return;
-    const title = state.currentBookTitle || "Kindle-伴读译稿";
-    const lines = [
-      `# ${title} · DeepSeek 整页伴读译稿`,
-      `> 导出时间：${new Date().toLocaleString()} · 共 ${state.sessionHistory.length} 页`,
-      ""
-    ];
-    state.sessionHistory.forEach((entry, idx) => {
-      const headerMeta = [entry.progress, entry.engineLabel].filter(Boolean).join(" | ");
-      lines.push(`## 第 ${idx + 1} 页${headerMeta ? `（${headerMeta}）` : ""}`);
-      lines.push("");
-      lines.push(entry.markdown);
-      lines.push("");
-      lines.push("---");
-      lines.push("");
-    });
-
-    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${title.replace(/[\\/:*?"<>|]+/g, "_")}_伴读译稿.md`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  // Copyright protection: allow looking up a short word/phrase (<= 45 chars), block bulk paragraph/page copying & dragging!
+  const MAX_COPY_CHARS = 45;
+  const blockBulkCopy = (e) => {
+    const sel = (window.getSelection() || "").toString().trim();
+    if (sel.length > MAX_COPY_CHARS) {
+      e.preventDefault();
+      const prevText = dom.statusBadge.textContent;
+      setStatus("active", "版权保护：禁大段复制");
+      setTimeout(() => {
+        if (dom.statusBadge.textContent === "版权保护：禁大段复制") {
+          setStatus("active", prevText || "整页已译");
+        }
+      }, 1800);
+    }
+  };
+  document.addEventListener("copy", blockBulkCopy);
+  document.addEventListener("cut", blockBulkCopy);
+  document.addEventListener("dragstart", (e) => {
+    const sel = (window.getSelection() || "").toString().trim();
+    if (sel.length > MAX_COPY_CHARS || (e.target && e.target.tagName === "IMG")) {
+      e.preventDefault();
+    }
   });
 
   // Listen to background / content script events

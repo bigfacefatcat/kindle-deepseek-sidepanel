@@ -787,6 +787,8 @@ body {
   padding: 5px 10px;
   margin: 0.7em 0 0.42em;
   border-radius: 0 4px 4px 0;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .translation-article blockquote p {
@@ -831,53 +833,62 @@ body {
 }
 
 /* =========================================================
- * Whisper-Quiet Bottom Bar (Invisible while reading, reveals on hover)
+ * Minimalist Corner Cache Number + Hover Tooltip (No Copy/Export)
  * ========================================================= */
 
 .zen-bottombar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 28px;
+  justify-content: flex-start;
+  height: 24px;
   padding: 0 16px 4px;
   background: var(--bg-main);
   flex-shrink: 0;
-  opacity: 0;
-  transition: opacity 0.22s ease;
 }
 
-.app-shell:hover .zen-bottombar {
-  opacity: 0.82;
-}
-
-.bottom-stats {
-  font-size: 10.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.bottom-actions {
-  display: flex;
+.cache-num-badge {
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-}
-
-.dot-sep {
-  color: var(--border-strong);
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 99px;
   font-size: 10px;
-}
-
-.subtle-action-btn {
-  border: none;
-  background: transparent;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
-  font-size: 10.5px;
-  cursor: pointer;
-  padding: 2px 3px;
-  transition: color 0.15s ease;
+  background: transparent;
+  opacity: 0.35;
+  cursor: default;
+  user-select: none;
+  transition: opacity 0.2s ease, background 0.2s ease, color 0.2s ease;
 }
 
-.subtle-action-btn:hover {
-  color: var(--text-primary);
+.app-shell:hover .cache-num-badge {
+  opacity: 0.65;
+}
+
+.cache-num-badge:hover {
+  opacity: 1 !important;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+
+.cache-num-badge:hover::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 0;
+  bottom: 22px;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--popover-shadow);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 400;
+  z-index: 60;
+  pointer-events: none;
 }

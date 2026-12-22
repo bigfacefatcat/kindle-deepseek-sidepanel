@@ -6,7 +6,7 @@
  * - Active post-turn settlement poller: waits until new blob image(s) / location text actually finish loading & painting
  */
 (() => {
-  const CONTENT_VERSION = "1.1.4";
+  const CONTENT_VERSION = "1.1.5";
   if (window.__KDS_CONTENT_VERSION__ === CONTENT_VERSION) return;
   if (typeof window.__KDS_CLEANUP__ === "function") {
     try { window.__KDS_CLEANUP__(); } catch (_) {}

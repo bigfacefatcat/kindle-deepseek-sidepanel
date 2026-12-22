@@ -184,14 +184,10 @@
       </div>
     </section>
 
-    <!-- Optional Cropped Kindle Canvas Thumbnail Preview (toggled from Aa -> 原页缩略图) -->
+    <!-- Optional Cropped Kindle Canvas Thumbnail Preview (toggled from Aa -> 原页缩略图, image only, no raw text copy) -->
     <section class="capture-preview hidden" id="capturePreviewSection">
       <div class="preview-inner">
-        <img id="capturedPageImg" alt="当前截取书页" />
-        <details class="ocr-raw-details" id="ocrRawDetails">
-          <summary>查看提取原文</summary>
-          <pre id="extractedSourcePre"></pre>
-        </details>
+        <img id="capturedPageImg" alt="当前截取书页" draggable="false" />
       </div>
     </section>
 
@@ -236,14 +232,14 @@
       <article class="translation-article hidden" id="translationArticle"></article>
     </main>
 
-    <!-- Whisper-Quiet Bottom Margin Bar (auto-fades out when reading, reveals on hover) -->
+    <!-- Minimalist Corner Cache Number (hover reveals full explanation; zero copy/export buttons) -->
     <footer class="zen-bottombar" id="zenBottombar">
-      <span class="bottom-stats" id="bottomStats">已缓存 0 页</span>
-      <div class="bottom-actions">
-        <button class="subtle-action-btn" id="copyPageBtn" type="button" title="复制当前页译文">复制本页</button>
-        <span class="dot-sep">·</span>
-        <button class="subtle-action-btn" id="exportMdBtn" type="button" title="将已译书页导出为 Markdown 笔记">导出译稿</button>
-      </div>
+      <span
+        class="cache-num-badge"
+        id="bottomStats"
+        data-tooltip="内存暂存 0 页（仅用于前后翻页秒切，关闭即焚）"
+        title="内存暂存 0 页（仅用于前后翻页秒切，关闭侧边栏即自动清空）"
+      >0</span>
     </footer>
   </div>
 
