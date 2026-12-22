@@ -6,7 +6,7 @@
  * - Active post-turn settlement poller: waits until new blob image(s) / location text actually finish loading & painting
  */
 (() => {
-  const CONTENT_VERSION = "1.1.2";
+  const CONTENT_VERSION = "1.1.3";
   if (window.__KDS_CONTENT_VERSION__ === CONTENT_VERSION) return;
   if (typeof window.__KDS_CLEANUP__ === "function") {
     try { window.__KDS_CLEANUP__(); } catch (_) {}
@@ -418,18 +418,55 @@
     return `fallback:${location.href}|${progress}|${Math.round(window.scrollY / 20)}`;
   }
 
+  function isExtensionContextAlive() {
+    try {
+      return Boolean(typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function cleanupOrphanedListeners() {
+    if (passiveMutationTimer) clearTimeout(passiveMutationTimer);
+    if (settlePollerTimer) clearTimeout(settlePollerTimer);
+    passiveMutationTimer = null;
+    settlePollerTimer = null;
+    try {
+      observer.disconnect();
+    } catch (_) {}
+    window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("mouseup", onMouseUp, true);
+    window.removeEventListener("scroll", onScroll, false);
+  }
+  window.__KDS_CLEANUP__ = cleanupOrphanedListeners;
+
+  function safeRuntimeSend(payload) {
+    if (!isExtensionContextAlive()) {
+      cleanupOrphanedListeners();
+      return;
+    }
+    try {
+      const p = chrome.runtime.sendMessage(payload);
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {
+          if (!isExtensionContextAlive()) cleanupOrphanedListeners();
+        });
+      }
+    } catch (_) {
+      cleanupOrphanedListeners();
+    }
+  }
+
   function emitPageChanged(reason, sig, forcePixelCheck = false) {
     lastEmittedSignature = sig;
-    chrome.runtime
-      .sendMessage({
-        type: "KDS_PAGE_CHANGED",
-        reason,
-        signature: sig,
-        forcePixelCheck,
-        isKindle: isKindleSite(),
-        progress: extractReadingProgress()
-      })
-      .catch(() => {});
+    safeRuntimeSend({
+      type: "KDS_PAGE_CHANGED",
+      reason,
+      signature: sig,
+      forcePixelCheck,
+      isKindle: isKindleSite(),
+      progress: extractReadingProgress()
+    });
   }
 
   /**
@@ -509,6 +546,10 @@
 
   // 1. Filtered MutationObserver: watches real content swaps & blob src updates, ignores hover chrome
   const observer = new MutationObserver((mutations) => {
+    if (!isExtensionContextAlive()) {
+      cleanupOrphanedListeners();
+      return;
+    }
     let relevant = false;
     for (const m of mutations) {
       const el =
@@ -557,61 +598,61 @@
   }
 
   // 2. Keyboard page-turn gestures
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      const tag = (e.target && e.target.tagName) || "";
-      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable)) {
-        return;
-      }
-      if (["ArrowRight", "ArrowLeft", "PageDown", "PageUp", " "].includes(e.key)) {
-        watchUserPageTurn(`key:${e.key}`);
-      }
-    },
-    { passive: true, capture: true }
-  );
+  function onKeyDown(e) {
+    if (!isExtensionContextAlive()) {
+      cleanupOrphanedListeners();
+      return;
+    }
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable)) {
+      return;
+    }
+    if (["ArrowRight", "ArrowLeft", "PageDown", "PageUp", " "].includes(e.key)) {
+      watchUserPageTurn(`key:${e.key}`);
+    }
+  }
+  window.addEventListener("keydown", onKeyDown, { passive: true, capture: true });
 
   // 3. Mouse / Touch page-turn gestures (including Kindle's < > circular buttons & progress slider)
-  window.addEventListener(
-    "mouseup",
-    (e) => {
-      const sel = (window.getSelection() || "").toString().trim();
-      if (sel.length >= 4 && sel.length <= 2500) {
-        chrome.runtime
-          .sendMessage({
-            type: "KDS_SELECTION_SNIPPET",
-            text: sel
-          })
-          .catch(() => {});
-        return;
-      }
+  function onMouseUp(e) {
+    if (!isExtensionContextAlive()) {
+      cleanupOrphanedListeners();
+      return;
+    }
+    const sel = (window.getSelection() || "").toString().trim();
+    if (sel.length >= 4 && sel.length <= 2500) {
+      safeRuntimeSend({
+        type: "KDS_SELECTION_SNIPPET",
+        text: sel
+      });
+      return;
+    }
 
-      if (isKindleSite()) {
-        const targetEl = e.target instanceof Element ? e.target : null;
-        // Ignore clicks on top menu bar or modal dialogs; allow < > buttons, margins, and bottom progress slider!
-        if (
-          !targetEl ||
-          !targetEl.closest("#kr-top-chrome, [class*='top-chrome'], header, nav, [role='dialog'], [role='menubar']")
-        ) {
-          watchUserPageTurn("kindle-click");
-        }
+    if (isKindleSite()) {
+      const targetEl = e.target instanceof Element ? e.target : null;
+      if (
+        !targetEl ||
+        !targetEl.closest("#kr-top-chrome, [class*='top-chrome'], header, nav, [role='dialog'], [role='menubar']")
+      ) {
+        watchUserPageTurn("kindle-click");
       }
-    },
-    { passive: true, capture: true }
-  );
+    }
+  }
+  window.addEventListener("mouseup", onMouseUp, { passive: true, capture: true });
 
   // 4. Scroll-based page turn for vertical web ebooks
   let lastScrollReportY = window.scrollY;
-  window.addEventListener(
-    "scroll",
-    () => {
-      if (Math.abs(window.scrollY - lastScrollReportY) >= window.innerHeight * 0.45) {
-        lastScrollReportY = window.scrollY;
-        schedulePassiveMutationCheck(380);
-      }
-    },
-    { passive: true }
-  );
+  function onScroll() {
+    if (!isExtensionContextAlive()) {
+      cleanupOrphanedListeners();
+      return;
+    }
+    if (Math.abs(window.scrollY - lastScrollReportY) >= window.innerHeight * 0.45) {
+      lastScrollReportY = window.scrollY;
+      schedulePassiveMutationCheck(380);
+    }
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
 
   // 5. Message handler for sidepanel.js
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
