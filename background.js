@@ -42,6 +42,16 @@ chrome.runtime.onInstalled.addListener(() => {
       documentUrlPatterns: KINDLE_URL_PATTERNS
     });
   });
+
+  // Proactively upgrade already-open Kindle tabs on extension install/reload
+  chrome.tabs.query({ url: KINDLE_URL_PATTERNS }, (tabs) => {
+    if (chrome.runtime.lastError || !tabs) return;
+    for (const tab of tabs) {
+      if (tab.id) {
+        chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }).catch(() => {});
+      }
+    }
+  });
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
@@ -88,7 +98,7 @@ chrome.commands.onCommand.addListener((command) => {
 async function ensureContentScript(tabId) {
   try {
     const ping = await chrome.tabs.sendMessage(tabId, { type: "KDS_PING" });
-    if (ping && ping.ok && ping.version === "1.1.5") return true;
+    if (ping && ping.ok && ping.version === "1.1.6") return true;
   } catch (_) {
     // Not injected or outdated isolated context
   }

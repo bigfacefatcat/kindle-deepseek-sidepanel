@@ -6,11 +6,14 @@
  * - Active post-turn settlement poller: waits until new blob image(s) / location text actually finish loading & painting
  */
 (() => {
-  const CONTENT_VERSION = "1.1.5";
+  const CONTENT_VERSION = "1.1.6";
+  const SUPERSEDE_EVENT = "kds:supersede-isolated-instance";
   if (window.__KDS_CONTENT_VERSION__ === CONTENT_VERSION) return;
-  if (typeof window.__KDS_CLEANUP__ === "function") {
-    try { window.__KDS_CLEANUP__(); } catch (_) {}
-  }
+
+  // Broadcast across ALL isolated worlds sharing this DOM so any older reloaded extension script self-destructs immediately!
+  try {
+    document.dispatchEvent(new CustomEvent(SUPERSEDE_EVENT));
+  } catch (_) {}
   window.__KDS_CONTENT_VERSION__ = CONTENT_VERSION;
 
   const KINDLE_HOST_RE =
@@ -437,8 +440,9 @@
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("mouseup", onMouseUp, true);
     window.removeEventListener("scroll", onScroll, false);
+    document.removeEventListener(SUPERSEDE_EVENT, cleanupOrphanedListeners);
   }
-  window.__KDS_CLEANUP__ = cleanupOrphanedListeners;
+  document.addEventListener(SUPERSEDE_EVENT, cleanupOrphanedListeners);
 
   function safeRuntimeSend(payload) {
     if (!isExtensionContextAlive()) {
