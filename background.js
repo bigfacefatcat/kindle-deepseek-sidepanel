@@ -4,6 +4,22 @@
  * on-demand content script injection, context menu, and keyboard shortcuts.
  */
 
+const KINDLE_URL_PATTERNS = [
+  "https://read.amazon.com/*",
+  "https://read.amazon.co.jp/*",
+  "https://read.amazon.co.uk/*",
+  "https://read.amazon.de/*",
+  "https://read.amazon.fr/*",
+  "https://read.amazon.es/*",
+  "https://read.amazon.it/*",
+  "https://read.amazon.ca/*",
+  "https://read.amazon.com.au/*",
+  "https://read.amazon.in/*",
+  "https://read.amazon.com.mx/*",
+  "https://read.amazon.com.br/*",
+  "https://read.amazon.nl/*"
+];
+
 chrome.runtime.onInstalled.addListener(() => {
   if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
     chrome.sidePanel
@@ -14,13 +30,15 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: "kds-translate-page",
-      title: "DeepSeek 整页精译当前书页",
-      contexts: ["page", "image"]
+      title: "DeepRead 整页精译当前 Kindle 书页",
+      contexts: ["page", "image"],
+      documentUrlPatterns: KINDLE_URL_PATTERNS
     });
     chrome.contextMenus.create({
       id: "kds-translate-selection",
-      title: "DeepSeek 精译选中段落",
-      contexts: ["selection"]
+      title: "DeepRead 精译选中段落",
+      contexts: ["selection"],
+      documentUrlPatterns: KINDLE_URL_PATTERNS
     });
   });
 });
@@ -66,7 +84,7 @@ chrome.commands.onCommand.addListener((command) => {
 async function ensureContentScript(tabId) {
   try {
     const ping = await chrome.tabs.sendMessage(tabId, { type: "KDS_PING" });
-    if (ping && ping.ok && ping.version === "1.1.0") return true;
+    if (ping && ping.ok && ping.version === "1.1.1") return true;
   } catch (_) {
     // Not injected or old invalidated context
   }

@@ -16,11 +16,12 @@ We do **not** operate any backend servers, analytics trackers, telemetry collect
 - Your API Key and reading content are **never** transmitted to the extension developer or any third party other than the AI API provider you explicitly configure.
 
 ## 4. Permissions Usage
-- `sidePanel`: Displays the reading companion translation view alongside your e-book tab.
+- `sidePanel`: Displays the reading companion translation view alongside your Amazon Kindle Cloud Reader tab.
 - `storage`: Saves your API key and reading UI preferences locally on your browser.
-- `activeTab` & `tabs`: Detects page turns on your active reading tab and captures visible canvas-rendered e-book pages when direct DOM text is unavailable.
-- `scripting`: Injects the page-turn observer and visible paragraph extractor into already-open reading tabs without requiring a page reload.
-- `contextMenus`: Enables right-click quick translation of selected passages or the current book page.
+- `activeTab`: Interacts with your active Kindle reading tab and captures visible canvas-rendered book pages when direct DOM text is unavailable.
+- `scripting`: Injects the page-turn observer into already-open `read.amazon.*` tabs without requiring a page reload.
+- `contextMenus`: Enables right-click quick translation exclusively on `read.amazon.*` pages.
+- `host_permissions`: Strictly restricted to official Amazon Kindle Cloud Reader domains (`https://read.amazon.*/*`) and `https://api.deepseek.com/*`. The extension never runs on or reads any other websites.
 
 ## 5. Contact
 For questions, issues, or source-code audits, please open an issue on the project's official GitHub repository.

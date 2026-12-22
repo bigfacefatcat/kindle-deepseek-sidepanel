@@ -2,18 +2,30 @@
   "manifest_version": 3,
   "name": "DeepRead 伴读侧边栏 — AI Page Translator for Kindle",
   "short_name": "DeepRead",
-  "version": "1.1.0",
-  "description": "专为 Kindle Cloud Reader 与网页电子书打造的 DeepSeek 自动跟页整页精译侧边栏（支持画布识别、流式双语对照与翻页秒切缓存）。",
+  "version": "1.1.1",
+  "description": "专为 Amazon Kindle 网页版打造的 DeepSeek 自动跟页整页精译侧边栏（仅在 read.amazon.* 运行，支持单双栏画布识别、双语对照与翻页秒切缓存）。",
   "permissions": [
     "sidePanel",
     "storage",
     "activeTab",
-    "tabs",
     "scripting",
     "contextMenus"
   ],
   "host_permissions": [
-    "<all_urls>"
+    "https://read.amazon.com/*",
+    "https://read.amazon.co.jp/*",
+    "https://read.amazon.co.uk/*",
+    "https://read.amazon.de/*",
+    "https://read.amazon.fr/*",
+    "https://read.amazon.es/*",
+    "https://read.amazon.it/*",
+    "https://read.amazon.ca/*",
+    "https://read.amazon.com.au/*",
+    "https://read.amazon.in/*",
+    "https://read.amazon.com.mx/*",
+    "https://read.amazon.com.br/*",
+    "https://read.amazon.nl/*",
+    "https://api.deepseek.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -22,7 +34,7 @@
     "default_path": "sidepanel.html"
   },
   "action": {
-    "default_title": "打开 Kindle DeepSeek 自动整页翻译侧边栏",
+    "default_title": "打开 DeepRead — Kindle 整页自动伴读侧边栏",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -38,7 +50,21 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
+      "matches": [
+        "https://read.amazon.com/*",
+        "https://read.amazon.co.jp/*",
+        "https://read.amazon.co.uk/*",
+        "https://read.amazon.de/*",
+        "https://read.amazon.fr/*",
+        "https://read.amazon.es/*",
+        "https://read.amazon.it/*",
+        "https://read.amazon.ca/*",
+        "https://read.amazon.com.au/*",
+        "https://read.amazon.in/*",
+        "https://read.amazon.com.mx/*",
+        "https://read.amazon.com.br/*",
+        "https://read.amazon.nl/*"
+      ],
       "js": ["content.js"],
       "run_at": "document_idle"
     }
@@ -49,7 +75,7 @@
         "default": "Alt+Shift+T",
         "mac": "Alt+Shift+T"
       },
-      "description": "立即翻译当前整页"
+      "description": "立即翻译当前 Kindle 书页"
     },
     "toggle-auto-follow": {
       "suggested_key": {

@@ -682,16 +682,15 @@ function storePageInCache(hash, record) {
   updateCacheStats();
 }
 
+const KINDLE_TAB_URL_RE =
+  /^https:\/\/read\.amazon\.(com|co\.jp|co\.uk|de|fr|es|it|ca|com\.au|in|com\.mx|com\.br|nl)(\/|$)/i;
+
 async function extractFromTab(tab) {
   if (!tab || !tab.id) throw new Error("未找到活动标签页");
   const url = tab.url || "";
-  if (
-    url.startsWith("chrome://") ||
-    url.startsWith("edge://") ||
-    url.startsWith("chrome-extension://") ||
-    url.startsWith("about:")
-  ) {
-    throw new Error("当前标签页为浏览器系统页面，请切换至 Kindle Cloud Reader 或电子书网页。");
+  // Without broad <all_urls> or "tabs" permission, non-Kindle tabs have empty `tab.url` or non-Kindle URL
+  if (!url || !KINDLE_TAB_URL_RE.test(url)) {
+    throw new Error("NON_KINDLE_TAB:当前仅在 Amazon Kindle 网页版 (read.amazon.*) 启用，请切回 Kindle 书页标签页。");
   }
 
   const ensured = await chrome.runtime.sendMessage({
@@ -750,12 +749,18 @@ async function translateActivePage(options = {}) {
     extracted = await extractFromTab(tab);
   } catch (err) {
     state.isExtracting = false;
-    if (triggerReason !== "manual" && String(err.message).includes("浏览器系统页面")) {
-      setStatus("active", "监听中");
-      dom.enginePill.textContent = "系统页跳过";
+    const msg = String(err.message || err);
+    if (msg.startsWith("NON_KINDLE_TAB:")) {
+      const cleanNotice = msg.replace("NON_KINDLE_TAB:", "");
+      if (triggerReason !== "manual") {
+        setStatus("active", "等待 Kindle 页");
+        dom.enginePill.textContent = "Kindle 专属";
+        return;
+      }
+      showError(cleanNotice);
       return;
     }
-    showError(err.message);
+    showError(msg);
     return;
   }
 

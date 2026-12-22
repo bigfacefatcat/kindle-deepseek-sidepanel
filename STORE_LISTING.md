@@ -1,7 +1,7 @@
 # Chrome Web Store & Microsoft Edge Add-ons 上架提审清单
 
 > 本文件为您提供直接复制粘贴即可完成商店上架的全套文案与权限说明。  
-> **上传包路径**：请上传 `dist/kindle-deepseek-sidepanel-v1.1.0-store.zip`（纯净版，已剔除 macOS 本地辅助脚本与二进制，100% 符合商店自动扫描规范）。
+> **上传包路径**：请上传 `dist/kindle-deepseek-sidepanel-v1.1.1-store.zip`（Amazon Kindle Web 专属纯净版，无 `<all_urls>` 全局网站权限警告，走快速过审通道）。
 
 ---
 
@@ -61,17 +61,17 @@ DeepRead 伴读侧边栏是一款专为外文原版书读者打造的轻量级 A
 - **`storage` justification**：
   > Required to store the user's own API key, API base URL, translation layout mode, font size, and reading paper theme locally on their device via `chrome.storage.local`.
 
-- **`activeTab` & `tabs` justification**：
-  > Required to detect active tab switches, communicate with the active e-book tab on page turns, and capture the visible book-page region (`captureVisibleTab`) when the reader renders pages as non-selectable DRM canvas images (such as Kindle Cloud Reader).
+- **`activeTab` justification**：
+  > Required to interact with the active Amazon Kindle Cloud Reader tab and capture the visible book-page canvas (`captureVisibleTab`) when the user triggers page translation or turns pages.
 
 - **`scripting` justification**：
-  > Required to inject the lightweight page-turn observer and visible paragraph extractor into already-open reading tabs so users do not need to reload their book after opening the side panel.
+  > Required to inject the page-turn observer into an already-open `read.amazon.*` Kindle Cloud Reader tab so users do not need to reload their open book after opening the side panel.
 
 - **`contextMenus` justification**：
-  > Required to provide right-click context menu shortcuts ("Translate current book page" and "Translate selected passage") while reading.
+  > Required to provide right-click shortcuts ("Translate current Kindle book page" and "Translate selected passage") scoped exclusively to `read.amazon.*` pages.
 
-- **`host_permissions` (`<all_urls>`) justification**：
-  > Required because users read web e-books across regional Kindle Cloud Reader domains (`read.amazon.com`, `read.amazon.co.jp`, `read.amazon.co.uk`, `read.amazon.de`, etc.), web EPUB readers, documentation sites, and custom OpenAI-compatible API endpoints, and `captureVisibleTab` requires host permission on the active tab during automatic hands-free keyboard page turns.
+- **`host_permissions` (`read.amazon.*` & `api.deepseek.com`) justification**：
+  > Strictly scoped ONLY to official Amazon Kindle Cloud Reader regional domains (`https://read.amazon.com/*`, `https://read.amazon.co.jp/*`, `https://read.amazon.co.uk/*`, etc.) so the extension can detect keyboard/click page turns and capture the visible DRM canvas page on Kindle for Web, plus `https://api.deepseek.com/*` to stream translations directly using the user's configured API key. The extension does not access or run on any other websites.
 
 - **远程代码（Are you using remote code?）**：选择 **No（否）**（所有 JS/HTML/CSS 均 100% 本地打包，无任何 CDN 或远程动态代码）。
 - **用户数据收集勾选**：由于纯本地 `chrome.storage.local` 且直连用户自己配置的 API，勾选 **不收集也不出售任何用户数据**。

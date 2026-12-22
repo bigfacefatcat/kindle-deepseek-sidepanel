@@ -9,5 +9,6 @@ tools/__pycache__/
 **/__pycache__/
 *.pyc
 
-# Built release packages
+# Built release packages & local store graphic exports
 dist/
+store-assets/
